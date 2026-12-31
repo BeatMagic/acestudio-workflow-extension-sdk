@@ -65,7 +65,6 @@ function upload(overrides: Partial<UploadPort> = {}): Promise<UploadOutcome> {
     request: () =>
       requestRelease(url, port.bearer, {
         extensionId: "team.demo",
-        channel: "test",
         bundleSha256,
         bundleSize: bundle.length,
         installIfMissing: false,

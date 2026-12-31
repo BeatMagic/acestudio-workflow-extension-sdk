@@ -194,8 +194,8 @@ export class FakeService {
         if (legacy === true) break;
         const request = JSON.parse(body.toString()) as Record<string, unknown>;
         this.releaseRequests.push(request);
-        const { extensionId, channel, bundleSha256, bundleSize } = request;
-        const released = { extensionId, channel, version: "1.2.0", sequence: 7, offered: true };
+        const { extensionId, bundleSha256, bundleSize } = request;
+        const released = { extensionId, version: "1.2.0", sequence: 7, offered: true };
         if (this.#released.has(bundleSha256 as string)) return json(200, released);
         return this.#startUpload(bundleSize as number, async (bundle) => {
           if (sha256(bundle) !== bundleSha256) return refuse(400, "bundle-mismatch");

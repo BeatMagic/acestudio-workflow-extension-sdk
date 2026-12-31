@@ -45,7 +45,7 @@ Bundles:
   aceworkflow submit <bundle.aceworkflow> [-o <out>] [--ad-hoc]
   aceworkflow verify <bundle.aceworkflow> [--roots <file>]
   aceworkflow sign   <dir|bundle> [-o <out>] [--ad-hoc] [--no-verify] [--roots <file>]
-  aceworkflow release <signed bundle> --channel test|production [--install-if-missing]
+  aceworkflow release <signed bundle> [--install-if-missing]
 
 A bundle may be of any size. If an upload is interrupted, run the same command
 again to continue it. release is for ACE Studio's own extensions: it makes a

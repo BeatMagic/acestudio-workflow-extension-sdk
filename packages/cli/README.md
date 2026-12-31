@@ -11,7 +11,7 @@ aceworkflow pack   <dir> [-o <out.aceworkflow>]     pack a source tree (local, d
 aceworkflow submit <bundle.aceworkflow> [-o <out>]  submit a prebuilt bundle to be signed
 aceworkflow verify <bundle.aceworkflow> [--roots <file>]   check a signed bundle
 aceworkflow sign   <dir|bundle> [-o <out>] [--roots <file>]   pack → submit → self-verify → write
-aceworkflow release <signed bundle> --channel test|production [--install-if-missing]
+aceworkflow release <signed bundle> [--install-if-missing]
                                                     make it the version ACE Studio installs by itself
 
 aceworkflow login  [--token <bearer> | --ad-hoc]    store a credential for a service
@@ -54,9 +54,9 @@ ad-hoc, 96 MiB unpacked, and 10,000 files.
 ## Releasing
 
 `release` is for ACE Studio's own extensions. It gives a signed bundle to the update
-registry, and every Studio that follows the channel then installs that version by itself.
+registry, and Studio then installs that version by itself.
 The extension and the version come from the bundle. It needs an API token with the
-`release` scope for that extension and channel. An ad-hoc identity cannot release.
+`release` scope for that extension. An ad-hoc identity cannot release.
 
 With `--install-if-missing`, Studios that do not have the extension install it too. If the
 result says `"offered": false`, a higher version already covers every Studio that could

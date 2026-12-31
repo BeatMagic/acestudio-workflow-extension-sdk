@@ -35,7 +35,6 @@ import { defaultRoots, loadRoots, RootsError } from "./verify/roots";
 import { verifyBundle } from "./verify/verify";
 
 const SIGN_OUTPUT_DIR = "dist";
-const RELEASE_CHANNELS = ["test", "production"];
 
 function requirePositional(ctx: Ctx, name: string): string | null {
   const value = ctx.positionals[0];
@@ -546,11 +545,7 @@ export async function cmdSign(ctx: Ctx): Promise<number> {
 export async function cmdRelease(ctx: Ctx): Promise<number> {
   const bundle = requirePositional(ctx, "<signed bundle>");
   if (bundle === null) return ExitCode.Usage;
-  const { channel, installIfMissing, adHoc } = ctx.options;
-  if (channel === undefined || !RELEASE_CHANNELS.includes(channel)) {
-    ctx.reporter.failure("release needs --channel test or --channel production", "usage");
-    return ExitCode.Usage;
-  }
+  const { installIfMissing, adHoc } = ctx.options;
   if (adHoc) {
     ctx.reporter.failure("an ad-hoc identity cannot release; use an API token with the release scope", "usage");
     return ExitCode.Usage;
@@ -591,7 +586,7 @@ export async function cmdRelease(ctx: Ctx): Promise<number> {
 
   const { bundleSha256 } = checked;
   const { url } = ctx.service;
-  const key = ["release", url.href, extensionId, channel, String(installIfMissing), bundleSha256];
+  const key = ["release", url.href, extensionId, String(installIfMissing), bundleSha256];
   const port = uploadPort(ctx, acquired.bearer, size);
   const answer = await requestWithUpload(port, {
     path,
@@ -599,7 +594,7 @@ export async function cmdRelease(ctx: Ctx): Promise<number> {
     key,
     mayRepeatRequest: true,
     request: () =>
-      requestRelease(url, acquired.bearer, { extensionId, channel, bundleSha256, bundleSize: size, installIfMissing }),
+      requestRelease(url, acquired.bearer, { extensionId, bundleSha256, bundleSize: size, installIfMissing }),
   });
   if (!answer.ok) {
     const { error } = answer;
@@ -615,9 +610,9 @@ export async function cmdRelease(ctx: Ctx): Promise<number> {
   const { version, sequence, offered } = released;
   ctx.reporter.result(
     offered
-      ? `released ${extensionId} ${version} to ${channel}`
-      : `released ${extensionId} ${version} to ${channel}, where no Studio is offered it: a higher version covers them all`,
-    { command: "release", extensionId, channel, version, sequence, offered, bundleSha256 },
+      ? `released ${extensionId} ${version}`
+      : `released ${extensionId} ${version}, but no Studio is offered it: a higher version covers them all`,
+    { command: "release", extensionId, version, sequence, offered, bundleSha256 },
   );
   return ExitCode.Success;
 }

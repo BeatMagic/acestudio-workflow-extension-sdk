@@ -1,6 +1,7 @@
 import {
   endpoint,
   errorOf,
+  isMissingRoute,
   IDLE_TIMEOUT,
   malformedResponse,
   networkError,
@@ -50,7 +51,10 @@ export interface UploadJob {
   mayRepeatRequest?: boolean;
 }
 
-export type UploadOutcome = { ok: true; response: HttpResponse } | { ok: false; error: ServiceError };
+export type UploadOutcome =
+  | { ok: true; response: HttpResponse }
+  /** `unsupported` when the service does not know the request itself, as an older one may not. */
+  | { ok: false; error: ServiceError; unsupported: boolean };
 
 interface UploadState {
   uploadId: string;
@@ -77,21 +81,23 @@ export async function requestWithUpload(port: UploadPort, job: UploadJob): Promi
     }
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
-    const { reason } = error;
-    if (mayPass(reason) && (await port.tickets.find(job.key)) !== null) {
+    const { reason, unsupported } = error;
+    if (!unsupported && (mayPass(reason) || isMissingRoute(reason)) && (await port.tickets.find(job.key)) !== null) {
       reason.message += "; run the same command again to continue the upload";
     }
-    return { ok: false, error: reason };
+    return { ok: false, error: reason, unsupported };
   }
 }
 
 /** Ends the upload with the service's answer, or the lack of one. */
 class Refused extends Error {
   readonly reason: ServiceError;
+  readonly unsupported: boolean;
 
-  constructor(reason: ServiceError) {
+  constructor(reason: ServiceError, unsupported = false) {
     super(reason.message);
     this.reason = reason;
+    this.unsupported = unsupported;
   }
 }
 
@@ -110,6 +116,7 @@ class Upload {
     let state = known === null ? null : await this.#continue(known);
     if (state === null) {
       const response = await this.#retry(this.#job.request, { attempts: this.#job.mayRepeatRequest ? MAX_ATTEMPTS : 1 });
+      if (response.status === 404 && isMissingRoute(errorOf(response))) throw new Refused(errorOf(response), true);
       if (response.status !== 202) return this.#accept(response);
       state = this.#readState(response);
       await tickets.remember(this.#job.key, state.uploadId);

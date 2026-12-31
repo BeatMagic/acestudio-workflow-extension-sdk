@@ -36,7 +36,11 @@ export class UploadTickets {
   }
 
   async forget(key: readonly string[]): Promise<void> {
-    await rm(this.#path(key), { force: true });
+    try {
+      await rm(this.#path(key), { force: true });
+    } catch {
+      // The command has its result by now. At worst the next one asks for an upload that is gone.
+    }
   }
 
   #path(key: readonly string[]): string {

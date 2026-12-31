@@ -16,6 +16,8 @@ export type Fault =
   | { status: number; code?: string; headers?: Record<string, string> }
   /** A firewall in front of the service answers, with a page and without a code. */
   | "blocked"
+  /** Something in front of the service does not know the path, and answers without a code. */
+  | "unrouted"
   /** The connection drops before the service has done anything. */
   | "lost"
   /** The service does its work, and the connection drops before it answers. */
@@ -28,6 +30,8 @@ export interface FakeServiceOptions {
   official?: string[];
   registry?: Record<string, TrustTier>;
   partSize?: number;
+  /** Signs this instead of what it is asked to. */
+  signsInstead?: { files?: Record<string, string>; identity?: Identity };
 }
 
 interface FakeUpload {
@@ -133,6 +137,8 @@ export class FakeService {
     let answer: Answer;
     if (fault === "blocked") {
       answer = { status: 403, headers: { "content-type": "text/html", "cf-ray": "8c1f-NRT" }, body: "<html>Sorry</html>" };
+    } else if (fault === "unrouted") {
+      answer = NO_ROUTE;
     } else if (typeof fault === "object") {
       answer = { ...refuse(fault.status, fault.code ?? "test-fault"), headers: fault.headers ?? {} };
     } else if (route === "uploads") {
@@ -149,7 +155,7 @@ export class FakeService {
   }
 
   async #answer(name: string, bearer: string | undefined, body: Buffer): Promise<Answer> {
-    const { legacy, official, registry } = this.#options;
+    const { legacy, official, registry, signsInstead } = this.#options;
     switch (name) {
       case "POST /ad-hoc/identities": {
         const mint = JSON.parse(body.toString()) as { developerId: string };
@@ -173,7 +179,11 @@ export class FakeService {
           return {
             status: 200,
             headers: signedHeaders(identity),
-            body: await signBlock(this.#signer, request.files, identity),
+            body: await signBlock(
+              this.#signer,
+              signsInstead?.files ?? request.files,
+              signsInstead?.identity ?? identity,
+            ),
           };
         };
         return bearer !== undefined && official?.includes(bearer) === true
@@ -194,7 +204,7 @@ export class FakeService {
         });
       }
     }
-    return { status: 404, headers: { "content-type": "text/plain" }, body: "404 Not Found" };
+    return NO_ROUTE;
   }
 
   #startUpload(size: number, complete: FakeUpload["complete"]): Answer {
@@ -262,6 +272,8 @@ export class FakeService {
     }
   }
 }
+
+const NO_ROUTE: Answer = { status: 404, headers: { "content-type": "text/plain" }, body: "404 Not Found" };
 
 function identityOf(manifest: Buffer): Identity {
   const { id, version } = JSON.parse(manifest.toString()) as { id: string; version: string };

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, open, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, open, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deriveBundleName, deriveDeveloperId } from "../src/bundle/manifest";
 import { listSourceTree, PackError, packTree, readTreeManifest } from "../src/bundle/pack";
@@ -63,7 +63,7 @@ describe("pack", () => {
 
   it("does not pack what an interrupted run left behind", async () => {
     await writeTree();
-    await writeFile(join(dir, "dist", ".aceworkflow-demo-1.2.0.aceworkflow.partial"), "half a bundle");
+    await writeFile(join(dir, "dist", ".aceworkflow-demo-1.2.0.aceworkflow.0a1b2c3d.partial"), "half a bundle");
     expect((await listSourceTree(dir)).files).toHaveLength(2);
   });
 
@@ -114,6 +114,18 @@ describe("the working file", () => {
     await expect(attempt).rejects.toThrow("no luck");
     expect(used.startsWith(join(dir, "new"))).toBe(true);
     expect(await readdir(join(dir, "new"))).toEqual([]);
+  });
+
+  it("deletes what a killed run left there, but not what another run is using", async () => {
+    const abandoned = ".aceworkflow-a.0a1b2c3d.partial";
+    const inUse = ".aceworkflow-a.4e5f6071.partial";
+    for (const name of [abandoned, inUse]) await writeFile(join(dir, name), "half a bundle");
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    await utimes(join(dir, abandoned), threeDaysAgo, threeDaysAgo);
+    await withWorkingFile(join(dir, "a"), async (path) => {
+      await writeFile(path, "");
+      expect((await readdir(dir)).sort()).toEqual([inUse, basename(path)].sort());
+    });
   });
 
   it("is gone when the user interrupts, and the signal takes its usual course", async () => {

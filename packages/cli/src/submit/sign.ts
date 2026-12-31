@@ -1,13 +1,14 @@
 import { open } from "node:fs/promises";
-import { SIGNATURE_BLOCK_PATH } from "@timedomain/workflowext-verifier";
-import { MANIFEST_PATH, MAX_MANIFEST_BYTES } from "../bundle/manifest";
+import { fromBase64, parseEnvelope } from "@timedomain/workflowext-signed-json";
+import { checkCoverage, parseSignatureBlockPayload, SIGNATURE_BLOCK_PATH } from "@timedomain/workflowext-verifier";
+import { deriveExtensionId, MANIFEST_PATH, MAX_MANIFEST_BYTES } from "../bundle/manifest";
 import { withZip, type OnBytes } from "../bundle/zip-reader";
 import { ZipWriter } from "../bundle/zip-writer";
 import type { Ctx } from "../context";
 import { classifyCredential } from "../credentials/classify";
 import { formatBytes } from "../reporter";
 import {
-  isMissingRoute,
+  malformedResponse,
   parseSignedResult,
   requestSignature,
   submitBundle,
@@ -77,7 +78,7 @@ export async function signInto(ctx: Ctx, bearer: string, unsigned: UnsignedBundl
     });
     if (!answer.ok) {
       const { error } = answer;
-      if (isMissingRoute(error)) {
+      if (answer.unsupported) {
         return await signWhole(ctx, bearer, path, { ...bundle, files: files.size });
       }
       if (error.code === "file-list-too-large") {
@@ -89,6 +90,11 @@ export async function signInto(ctx: Ctx, bearer: string, unsigned: UnsignedBundl
     const { body } = answer.response;
     const signed = parseSignedResult(answer.response);
     if (!signed.ok) return signed;
+    const difference = differenceFrom(body, { extensionId: deriveExtensionId(manifest), files });
+    if (difference !== null) {
+      const { status } = answer.response;
+      return { ok: false, error: malformedResponse(status, `the service signed something else: ${difference}`) };
+    }
     ctx.reporter.step(`✓ submitted     POST /signatures`);
     await writer.add(SIGNATURE_BLOCK_PATH, { size: body.length, read: () => [body] }, signed.value.signedAt);
     await writer.finish();
@@ -96,6 +102,27 @@ export async function signInto(ctx: Ctx, bearer: string, unsigned: UnsignedBundl
   } finally {
     await file.close();
   }
+}
+
+/**
+ * How a signature block differs from what was to be signed, or null. It says
+ * nothing about who signed it: that takes a trust anchor, and is self-verify's.
+ */
+function differenceFrom(
+  block: Uint8Array,
+  asked: { extensionId: string | null; files: ReadonlyMap<string, string> },
+): string | null {
+  const envelope = parseEnvelope(block);
+  let payload = null;
+  try {
+    payload = envelope && parseSignatureBlockPayload(fromBase64(envelope.payload));
+  } catch {
+    // Not even base64.
+  }
+  if (payload === null) return "not a signature block";
+  if (payload.extensionId !== asked.extensionId) return `extension ${payload.extensionId}`;
+  const coverage = checkCoverage(asked.files, payload.files);
+  return coverage.ok ? null : `${coverage.reason} ${coverage.detail}`;
 }
 
 /** Shows an upload to the user, and keeps what it takes to continue it. */

@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { isValidArchivePath } from "@timedomain/workflowext-verifier";
 import { PACK_MODIFIED_AT } from "./constants";
+import { BUNDLE_EXTENSION } from "./constants";
 import { MANIFEST_PATH, MAX_MANIFEST_BYTES } from "./manifest";
 import { isWorkingFile } from "./working-file";
 import { chunkSizeFor } from "./zip-format";
@@ -25,6 +26,8 @@ export interface SourceTree {
   files: SourceFile[];
   /** Archive-style paths of the symbolic links that were left out. */
   symlinks: string[];
+  /** The same for bundles. `sign` writes to `dist/`, which is often the very directory it signs. */
+  bundles: string[];
 }
 
 /**
@@ -33,7 +36,7 @@ export interface SourceTree {
  * bundle.
  */
 export async function listSourceTree(dir: string): Promise<SourceTree> {
-  const tree: SourceTree = { files: [], symlinks: [] };
+  const tree: SourceTree = { files: [], symlinks: [], bundles: [] };
   await walk(dir, dir, tree);
   if (tree.files.length === 0) {
     throw new PackError(`no files found under ${dir}`);
@@ -62,6 +65,8 @@ async function walk(root: string, dir: string, tree: SourceTree): Promise<void> 
       await walk(root, source, tree);
     } else if (entry.isSymbolicLink()) {
       tree.symlinks.push(path);
+    } else if (entry.isFile() && entry.name.endsWith(BUNDLE_EXTENSION)) {
+      tree.bundles.push(path);
     } else if (entry.isFile() && !isWorkingFile(entry.name)) {
       tree.files.push({ path, source, size: (await stat(source)).size });
     }

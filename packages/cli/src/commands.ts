@@ -22,7 +22,6 @@ import { resolveCredential, TOKEN_ENV_VAR } from "./credentials/resolve";
 import { ExitCode, exitForServiceCode } from "./exit-codes";
 import { prefersAdHoc, setPrefersAdHoc } from "./settings";
 import {
-  isMissingRoute,
   malformedResponse,
   mintAdhocIdentity,
   requestRelease,
@@ -252,15 +251,15 @@ async function readSourceTree(ctx: Ctx, dir: string): Promise<SourceTree | null>
     ctx.reporter.failure(error.message, "pack-failed");
     return null;
   }
-  const [example] = tree.symlinks;
-  if (example !== undefined) {
-    const count = tree.symlinks.length;
-    ctx.reporter.warn(
-      `left out ${count} symbolic link${count === 1 ? "" : "s"} (${example}${count === 1 ? "" : ", …"}): ` +
-        "a bundle holds regular files only",
-    );
-  }
+  warnLeftOut(ctx, tree.symlinks, "symbolic link", "a bundle holds regular files only");
+  warnLeftOut(ctx, tree.bundles, "bundle", "an extension does not contain other extensions, or older versions of itself");
   return tree;
+}
+
+function warnLeftOut(ctx: Ctx, paths: readonly string[], what: string, why: string): void {
+  if (paths.length === 0) return;
+  const [plural, more] = paths.length === 1 ? ["", ""] : ["s", ", …"];
+  ctx.reporter.warn(`left out ${paths.length} ${what}${plural} (${paths[0]}${more}): ${why}`);
 }
 
 function sizeOf({ files }: SourceTree): number {
@@ -446,9 +445,13 @@ async function signTo(
     const { value: signed, settled } = outcome;
     const checked = await check(path, signed);
     if (!checked.ok) {
-      // The same signature would only fail again.
-      await settled();
-      ctx.reporter.failure(`self-verify failed: ${checked.reason}`, "verify-rejected");
+      // Only other roots could make the same signature pass. Then the upload need not be repeated.
+      const wrongRoots = checked.reason === "bad-chain";
+      if (!wrongRoots) await settled();
+      const hint = wrongRoots
+        ? "; if this signing service has a root of its own, run the same command again with it in --roots"
+        : "";
+      ctx.reporter.failure(`self-verify failed: ${checked.reason}${hint}`, "verify-rejected");
       return { exit: ExitCode.VerifyFailed };
     }
     const outPath = outAt(signedFilename(signed));
@@ -600,7 +603,7 @@ export async function cmdRelease(ctx: Ctx): Promise<number> {
   });
   if (!answer.ok) {
     const { error } = answer;
-    if (isMissingRoute(error)) error.message = `the signing service at ${url.origin} cannot release a bundle yet`;
+    if (answer.unsupported) error.message = `the signing service at ${url.origin} cannot release a bundle yet`;
     return serviceFailure(ctx, error);
   }
   await port.tickets.forget(key);

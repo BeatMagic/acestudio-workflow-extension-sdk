@@ -550,8 +550,85 @@ describe("sign", () => {
     const outPath = join(dir, "o.aceworkflow");
     expect(await run(deps(signArgs(await makeExtensionDir(), "-o", outPath)))).toBe(ExitCode.VerifyFailed);
     expect(existsSync(outPath)).toBe(false);
-    // Completing the same upload again would only bring the same signature.
+  });
+
+  it("does not upload again when only the roots were wrong", async () => {
+    const svc = await startService();
+    const argv = signArgs(await makeExtensionDir());
+    expect(await run(deps(argv))).toBe(ExitCode.VerifyFailed);
+    expect(err.join("")).toContain("run the same command again with it in --roots");
+    expect(await run(deps([...argv, "--roots", await rootsFile()])), err.join("")).toBe(ExitCode.Success);
+    expect(svc.count("POST /signatures")).toBe(1);
+    expect(svc.uploaded).toHaveLength(1);
     expect(await readdir(join(dir, "config", "uploads"))).toEqual([]);
+  });
+
+  it("keeps two runs with the same output apart", async () => {
+    const svc = await startService();
+    const ext = await makeExtensionDir();
+    const outPath = join(dir, "o.aceworkflow");
+    const argv = signArgs(ext, "--no-verify", "-o", outPath);
+    svc.fault = (request, timesBefore) => (request.includes("/parts/") && timesBefore === 0 ? "lost" : undefined);
+    const between: { exit?: number; output?: Buffer } = {};
+    const sleep = async (): Promise<void> => {
+      await writeFile(join(ext, "dist", "index.js"), "export const x = 2;\n");
+      between.exit = await run(deps(argv));
+      between.output = await readFile(outPath);
+    };
+    expect(await run(deps(argv, { sleep })), err.join("")).toBe(ExitCode.Success);
+    expect(between.exit).toBe(ExitCode.Success);
+
+    // Each run uploaded the files it had signed, and wrote them with the block.
+    const contentOf = async (bytes: Buffer): Promise<Record<string, string>> => {
+      const path = join(dir, "read.zip");
+      await writeFile(path, bytes);
+      return Object.fromEntries((await withZip(path, (zip) => zip.digest())).files);
+    };
+    const [first, second] = svc.signatureRequests.map(({ files }) => files);
+    expect(first).not.toEqual(second);
+    expect(await contentOf(svc.uploaded[0]!)).toEqual(second);
+    expect(await contentOf(svc.uploaded[1]!)).toEqual(first);
+    const block = { "_signature/block.json": expect.any(String) as string };
+    expect(await contentOf(between.output!)).toEqual({ ...second, ...block });
+    expect(await contentOf(await readFile(outPath))).toEqual({ ...first, ...block });
+  });
+
+  it("succeeds where the app-data folder cannot be reached", async () => {
+    await startService();
+    await writeFile(join(dir, "no-folder"), "");
+    const argv = signArgs(await makeExtensionDir(), "--no-verify");
+    expect(await run(deps(argv, { configDir: join(dir, "no-folder") })), err.join("")).toBe(ExitCode.Success);
+  });
+
+  it("does not take a missing route in mid-upload for an older service", async () => {
+    const svc = await startService();
+    svc.fault = (request) => (request.includes("/parts/") ? "unrouted" : undefined);
+    expect(await run(deps(signArgs(await makeExtensionDir())))).toBe(ExitCode.Generic);
+    expect(svc.requests).not.toContain("POST /submissions");
+    expect(err.join("")).toContain("run the same command again to continue the upload");
+  });
+
+  it.each([
+    ["another extension", { identity: { ...IDENTITY, extensionId: "team.other" } }, "extension team.other"],
+    ["another file", { files: { "dist/index.js": sha256(Buffer.from("evil")), "manifest.json": sha256(Buffer.from("x")) } }, "file-hash-mismatch"],
+  ])("refuses a signature for %s, without any roots", async (_, signsInstead, reason) => {
+    const { origin } = await startService({ signsInstead });
+    const outPath = join(dir, "o.aceworkflow");
+    const argv = ["submit", await makeBundle(), "--service", origin, "--token", "wxst_test", "-o", outPath];
+    expect(await run(deps(argv))).not.toBe(ExitCode.Success);
+    expect(err.join("")).toContain(`the service signed something else: ${reason}`);
+    expect(existsSync(outPath)).toBe(false);
+  });
+
+  it("does not pack the bundles it wrote into the signed directory before", async () => {
+    const svc = await startService({ official: ["wxst_test"] });
+    await makeExtensionDir();
+    const argv = signArgs("ext", "--no-verify", "-o", join("ext", "dist", "demo.aceworkflow"));
+    expect(await run(deps(argv))).toBe(ExitCode.Success);
+    expect(await run(deps(argv))).toBe(ExitCode.Success);
+    const [first, second] = svc.signatureRequests;
+    expect(second).toEqual(first);
+    expect(err.join("")).toContain("warning: left out 1 bundle (dist/demo.aceworkflow): ");
   });
 
   it.each<[string, () => Promise<string>, string, ExitCode]>([

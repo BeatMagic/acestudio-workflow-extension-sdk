@@ -26,8 +26,9 @@ Global options: `--service <url>` (defaults to production), `--token <bearer>`,
 ## What goes into a bundle
 
 `pack` and `sign <dir>` take every regular file of the directory. Symbolic links are
-left out, so that a link can never pull in something from outside of it, and a warning
-says how many there were. The same files always give the same bytes.
+left out, so that a link can never pull in something from outside of it, and so are
+`.aceworkflow` files, which are mostly older results of `sign`. A warning says how many
+there were. The same files always give the same bytes.
 
 `sign <bundle>` and `submit` keep the compressed data of a bundle as it is, and write
 the archive around it anew. An archive comment, directory entries and bytes that belong
@@ -37,8 +38,8 @@ to no file do not end up in the signed bundle.
 
 A bundle and the files in it may be of any size. They are read and written in pieces, so
 memory does not grow with them, but the disk needs room for a second copy: the bundle is
-built next to the output, as `.aceworkflow-<output>.partial`, and moved into place when it
-is signed. The service signs up to 100,000 files.
+built next to the output, as `.aceworkflow-<output>.<random>.partial`, and moved into place
+when it is signed. The service signs up to 100,000 files.
 
 What the service signs is the list of file hashes. It may also ask for the bundle itself,
 to keep it for a while in case of abuse. The bundle is then uploaded in parts, and what

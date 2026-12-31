@@ -2,6 +2,7 @@
 
 ```ts
 const REQUIRED_TOKENS: {
+  app awaiting-user: "app.state";
   audio-plugin apply-preset: "audioplugin.write";
   audio-plugin editor capture: "audioplugin.read";
   audio-plugin editor click: "audioplugin.control";
@@ -30,7 +31,22 @@ const REQUIRED_TOKENS: {
   audio-plugin set: "audioplugin.write";
   audio-plugin set-param: "audioplugin.write";
   audio-plugin set-state: "audioplugin.write";
+  audio-plugin sidechain set: "audioplugin.write";
+  audio-plugin sidechain sources: "audioplugin.read";
   audio-plugin slots: "audioplugin.read";
+  automation batch: "automation.write";
+  automation clear: "automation.write";
+  automation copy: "automation.write";
+  automation list: "automation.read";
+  automation offset: "automation.write";
+  automation ramp: "automation.write";
+  automation re-enable: "automation.write";
+  automation read: "automation.read";
+  automation remove-point: "automation.write";
+  automation set-point: "automation.write";
+  automation targets: "automation.read";
+  automation value: "automation.read";
+  automation write: "automation.write";
   blend add: "voice.write";
   blend create: "voice.write";
   blend delete: "voice.write";
@@ -69,16 +85,31 @@ const REQUIRED_TOKENS: {
   clip list: "clip.read";
   clip lyrics: "clip.read";
   clip move: "clip.write";
+  clip normalize: "clip.write";
   clip note-content: "clip.read";
   clip reattach-audio: "clip.write";
   clip replace-content: "clip.write";
   clip resize: "clip.write";
   clip set: "clip.write";
+  clip set-analyzed-bpm: "clip.write";
   clip set-enabled: "clip.write";
   clip set-fades: "clip.write";
+  clip set-formant: "clip.write";
   clip set-gain: "clip.write";
   clip set-muted: "clip.write";
+  clip set-pitch: "clip.write";
+  clip set-reversed: "clip.write";
   clip split: "clip.write";
+  clip stretch: "clip.write";
+  clip sync-to-project: "clip.write";
+  clip warp add-marker: "clip.write";
+  clip warp delete-marker: "clip.write";
+  clip warp get: "clip.read";
+  clip warp move-marker: "clip.write";
+  clip warp reset-markers: "clip.write";
+  clip warp set: "clip.write";
+  clip warp set-clip-start: "clip.write";
+  clip warp write: "clip.write";
   device current: "device.read";
   device list: "device.read";
   device set-audio: "device.write";
@@ -115,11 +146,24 @@ const REQUIRED_TOKENS: {
   fx set-room: "audioplugin.write";
   generative add-a-layer: "generative.add-a-layer";
   generative inspire-me: "generative.inspire-me";
+  generative inspire-me history delete: "generative-history.control";
   generative inspire-me history get: "generative-history.read";
   generative inspire-me history list: "generative-history.read";
   generative music-enhancer: "generative.music-enhancer";
   generative music-enhancer history get: "generative-history.read";
   generative music-enhancer history list: "generative-history.read";
+  generative music-enhancer results delete: "generative-history.control";
+  generative music-enhancer results list: "generative-history.read";
+  generative music-enhancer results rename: "generative-history.control";
+  generative music-enhancer sessions delete: "generative-history.control";
+  generative music-enhancer sessions list: "generative-history.read";
+  generative music-enhancer sessions rename: "generative-history.control";
+  generative sound-generator: "generative.sound-generator";
+  generative sound-generator examples: "generative.sound-generator";
+  generative speech-generator: "generative.speech-generator";
+  generative speech-generator voices list: "generative-voice-library.read";
+  generative speech-generator voices recent: "generative-voice-library.read";
+  generative speech-generator voices tags: "generative-voice-library.read";
   generative stem-splitter: "generative.stem-splitter";
   generative vocal-to-midi: "generative.vocal-to-midi";
   generative voice-changer convert: "generative.voice-changer";
@@ -129,6 +173,14 @@ const REQUIRED_TOKENS: {
   history undo: "history.control";
   import file: "import.invoke";
   instrument set: "soundsource.write";
+  instrumentparam adjust-slide: "instrumentparam.write";
+  instrumentparam create-slide: "instrumentparam.write";
+  instrumentparam erase: "instrumentparam.write";
+  instrumentparam list-lanes: "instrumentparam.read";
+  instrumentparam read: "instrumentparam.read";
+  instrumentparam remove-slide: "instrumentparam.write";
+  instrumentparam slides: "instrumentparam.read";
+  instrumentparam write: "instrumentparam.write";
   job cancel: "job.control";
   job discard-result: "job.control";
   job download: "job.control";
@@ -206,13 +258,16 @@ const REQUIRED_TOKENS: {
   track delete: "track.write";
   track duplicate: "track.write";
   track get: "track.read";
+  track group: "track.write";
   track list: "track.read";
+  track move: "track.write";
   track rename: "track.write";
   track reorder: "track.write";
   track resolve: "track.read";
   track set: "track.write";
   track set-input: "track.write";
   track set-language: "track.write";
+  track ungroup: "track.write";
   transport loop: "transport.state";
   transport metronome: "transport.control";
   transport play: "transport.control";
@@ -230,9 +285,17 @@ const REQUIRED_TOKENS: {
   ui show-window: "ui.control";
   vocalparam layers: "vocalparam.read";
   vocalparam read: "vocalparam.read";
-  vocalparam set-voicing: "vocalparam.write";
-  vocalparam voicing: "vocalparam.read";
   vocalparam write: "vocalparam.write";
+  vocalpitch carbon-copy: "vocalparam.write";
+  vocalpitch erase: "vocalparam.write";
+  vocalpitch modulate: "vocalparam.write";
+  vocalpitch read: "vocalparam.read";
+  vocalpitch remove-vibrato: "vocalparam.write";
+  vocalpitch set-vibrato: "vocalparam.write";
+  vocalpitch set-voicing: "vocalparam.write";
+  vocalpitch vibrato: "vocalparam.read";
+  vocalpitch voicing: "vocalparam.read";
+  vocalpitch write: "vocalparam.write";
   voice collect: "voice.write";
   voice community: "voice.read";
   voice seeds: "voice.read";
@@ -243,6 +306,12 @@ const REQUIRED_TOKENS: {
 The token each operation requires, for the pre-wire guard: a call the session's grant cannot reach fails locally with the identical typed `CAPABILITY_DENIED` the host would have returned. Ungated operations are absent — they need no token.
 
 ## Type Declaration
+
+### app awaiting-user
+
+```ts
+readonly app awaiting-user: "app.state" = 'app.state';
+```
 
 ### audio-plugin apply-preset
 
@@ -412,10 +481,100 @@ readonly audio-plugin set-param: "audioplugin.write" = 'audioplugin.write';
 readonly audio-plugin set-state: "audioplugin.write" = 'audioplugin.write';
 ```
 
+### audio-plugin sidechain set
+
+```ts
+readonly audio-plugin sidechain set: "audioplugin.write" = 'audioplugin.write';
+```
+
+### audio-plugin sidechain sources
+
+```ts
+readonly audio-plugin sidechain sources: "audioplugin.read" = 'audioplugin.read';
+```
+
 ### audio-plugin slots
 
 ```ts
 readonly audio-plugin slots: "audioplugin.read" = 'audioplugin.read';
+```
+
+### automation batch
+
+```ts
+readonly automation batch: "automation.write" = 'automation.write';
+```
+
+### automation clear
+
+```ts
+readonly automation clear: "automation.write" = 'automation.write';
+```
+
+### automation copy
+
+```ts
+readonly automation copy: "automation.write" = 'automation.write';
+```
+
+### automation list
+
+```ts
+readonly automation list: "automation.read" = 'automation.read';
+```
+
+### automation offset
+
+```ts
+readonly automation offset: "automation.write" = 'automation.write';
+```
+
+### automation ramp
+
+```ts
+readonly automation ramp: "automation.write" = 'automation.write';
+```
+
+### automation re-enable
+
+```ts
+readonly automation re-enable: "automation.write" = 'automation.write';
+```
+
+### automation read
+
+```ts
+readonly automation read: "automation.read" = 'automation.read';
+```
+
+### automation remove-point
+
+```ts
+readonly automation remove-point: "automation.write" = 'automation.write';
+```
+
+### automation set-point
+
+```ts
+readonly automation set-point: "automation.write" = 'automation.write';
+```
+
+### automation targets
+
+```ts
+readonly automation targets: "automation.read" = 'automation.read';
+```
+
+### automation value
+
+```ts
+readonly automation value: "automation.read" = 'automation.read';
+```
+
+### automation write
+
+```ts
+readonly automation write: "automation.write" = 'automation.write';
 ```
 
 ### blend add
@@ -646,6 +805,12 @@ readonly clip lyrics: "clip.read" = 'clip.read';
 readonly clip move: "clip.write" = 'clip.write';
 ```
 
+### clip normalize
+
+```ts
+readonly clip normalize: "clip.write" = 'clip.write';
+```
+
 ### clip note-content
 
 ```ts
@@ -676,6 +841,12 @@ readonly clip resize: "clip.write" = 'clip.write';
 readonly clip set: "clip.write" = 'clip.write';
 ```
 
+### clip set-analyzed-bpm
+
+```ts
+readonly clip set-analyzed-bpm: "clip.write" = 'clip.write';
+```
+
 ### clip set-enabled
 
 ```ts
@@ -686,6 +857,12 @@ readonly clip set-enabled: "clip.write" = 'clip.write';
 
 ```ts
 readonly clip set-fades: "clip.write" = 'clip.write';
+```
+
+### clip set-formant
+
+```ts
+readonly clip set-formant: "clip.write" = 'clip.write';
 ```
 
 ### clip set-gain
@@ -700,10 +877,82 @@ readonly clip set-gain: "clip.write" = 'clip.write';
 readonly clip set-muted: "clip.write" = 'clip.write';
 ```
 
+### clip set-pitch
+
+```ts
+readonly clip set-pitch: "clip.write" = 'clip.write';
+```
+
+### clip set-reversed
+
+```ts
+readonly clip set-reversed: "clip.write" = 'clip.write';
+```
+
 ### clip split
 
 ```ts
 readonly clip split: "clip.write" = 'clip.write';
+```
+
+### clip stretch
+
+```ts
+readonly clip stretch: "clip.write" = 'clip.write';
+```
+
+### clip sync-to-project
+
+```ts
+readonly clip sync-to-project: "clip.write" = 'clip.write';
+```
+
+### clip warp add-marker
+
+```ts
+readonly clip warp add-marker: "clip.write" = 'clip.write';
+```
+
+### clip warp delete-marker
+
+```ts
+readonly clip warp delete-marker: "clip.write" = 'clip.write';
+```
+
+### clip warp get
+
+```ts
+readonly clip warp get: "clip.read" = 'clip.read';
+```
+
+### clip warp move-marker
+
+```ts
+readonly clip warp move-marker: "clip.write" = 'clip.write';
+```
+
+### clip warp reset-markers
+
+```ts
+readonly clip warp reset-markers: "clip.write" = 'clip.write';
+```
+
+### clip warp set
+
+```ts
+readonly clip warp set: "clip.write" = 'clip.write';
+```
+
+### clip warp set-clip-start
+
+```ts
+readonly clip warp set-clip-start: "clip.write" = 'clip.write';
+```
+
+### clip warp write
+
+```ts
+readonly clip warp write: "clip.write" = 'clip.write';
 ```
 
 ### device current
@@ -922,6 +1171,12 @@ readonly generative add-a-layer: "generative.add-a-layer" = 'generative.add-a-la
 readonly generative inspire-me: "generative.inspire-me" = 'generative.inspire-me';
 ```
 
+### generative inspire-me history delete
+
+```ts
+readonly generative inspire-me history delete: "generative-history.control" = 'generative-history.control';
+```
+
 ### generative inspire-me history get
 
 ```ts
@@ -950,6 +1205,78 @@ readonly generative music-enhancer history get: "generative-history.read" = 'gen
 
 ```ts
 readonly generative music-enhancer history list: "generative-history.read" = 'generative-history.read';
+```
+
+### generative music-enhancer results delete
+
+```ts
+readonly generative music-enhancer results delete: "generative-history.control" = 'generative-history.control';
+```
+
+### generative music-enhancer results list
+
+```ts
+readonly generative music-enhancer results list: "generative-history.read" = 'generative-history.read';
+```
+
+### generative music-enhancer results rename
+
+```ts
+readonly generative music-enhancer results rename: "generative-history.control" = 'generative-history.control';
+```
+
+### generative music-enhancer sessions delete
+
+```ts
+readonly generative music-enhancer sessions delete: "generative-history.control" = 'generative-history.control';
+```
+
+### generative music-enhancer sessions list
+
+```ts
+readonly generative music-enhancer sessions list: "generative-history.read" = 'generative-history.read';
+```
+
+### generative music-enhancer sessions rename
+
+```ts
+readonly generative music-enhancer sessions rename: "generative-history.control" = 'generative-history.control';
+```
+
+### generative sound-generator
+
+```ts
+readonly generative sound-generator: "generative.sound-generator" = 'generative.sound-generator';
+```
+
+### generative sound-generator examples
+
+```ts
+readonly generative sound-generator examples: "generative.sound-generator" = 'generative.sound-generator';
+```
+
+### generative speech-generator
+
+```ts
+readonly generative speech-generator: "generative.speech-generator" = 'generative.speech-generator';
+```
+
+### generative speech-generator voices list
+
+```ts
+readonly generative speech-generator voices list: "generative-voice-library.read" = 'generative-voice-library.read';
+```
+
+### generative speech-generator voices recent
+
+```ts
+readonly generative speech-generator voices recent: "generative-voice-library.read" = 'generative-voice-library.read';
+```
+
+### generative speech-generator voices tags
+
+```ts
+readonly generative speech-generator voices tags: "generative-voice-library.read" = 'generative-voice-library.read';
 ```
 
 ### generative stem-splitter
@@ -1004,6 +1331,54 @@ readonly import file: "import.invoke" = 'import.invoke';
 
 ```ts
 readonly instrument set: "soundsource.write" = 'soundsource.write';
+```
+
+### instrumentparam adjust-slide
+
+```ts
+readonly instrumentparam adjust-slide: "instrumentparam.write" = 'instrumentparam.write';
+```
+
+### instrumentparam create-slide
+
+```ts
+readonly instrumentparam create-slide: "instrumentparam.write" = 'instrumentparam.write';
+```
+
+### instrumentparam erase
+
+```ts
+readonly instrumentparam erase: "instrumentparam.write" = 'instrumentparam.write';
+```
+
+### instrumentparam list-lanes
+
+```ts
+readonly instrumentparam list-lanes: "instrumentparam.read" = 'instrumentparam.read';
+```
+
+### instrumentparam read
+
+```ts
+readonly instrumentparam read: "instrumentparam.read" = 'instrumentparam.read';
+```
+
+### instrumentparam remove-slide
+
+```ts
+readonly instrumentparam remove-slide: "instrumentparam.write" = 'instrumentparam.write';
+```
+
+### instrumentparam slides
+
+```ts
+readonly instrumentparam slides: "instrumentparam.read" = 'instrumentparam.read';
+```
+
+### instrumentparam write
+
+```ts
+readonly instrumentparam write: "instrumentparam.write" = 'instrumentparam.write';
 ```
 
 ### job cancel
@@ -1468,10 +1843,22 @@ readonly track duplicate: "track.write" = 'track.write';
 readonly track get: "track.read" = 'track.read';
 ```
 
+### track group
+
+```ts
+readonly track group: "track.write" = 'track.write';
+```
+
 ### track list
 
 ```ts
 readonly track list: "track.read" = 'track.read';
+```
+
+### track move
+
+```ts
+readonly track move: "track.write" = 'track.write';
 ```
 
 ### track rename
@@ -1508,6 +1895,12 @@ readonly track set-input: "track.write" = 'track.write';
 
 ```ts
 readonly track set-language: "track.write" = 'track.write';
+```
+
+### track ungroup
+
+```ts
+readonly track ungroup: "track.write" = 'track.write';
 ```
 
 ### transport loop
@@ -1612,22 +2005,70 @@ readonly vocalparam layers: "vocalparam.read" = 'vocalparam.read';
 readonly vocalparam read: "vocalparam.read" = 'vocalparam.read';
 ```
 
-### vocalparam set-voicing
-
-```ts
-readonly vocalparam set-voicing: "vocalparam.write" = 'vocalparam.write';
-```
-
-### vocalparam voicing
-
-```ts
-readonly vocalparam voicing: "vocalparam.read" = 'vocalparam.read';
-```
-
 ### vocalparam write
 
 ```ts
 readonly vocalparam write: "vocalparam.write" = 'vocalparam.write';
+```
+
+### vocalpitch carbon-copy
+
+```ts
+readonly vocalpitch carbon-copy: "vocalparam.write" = 'vocalparam.write';
+```
+
+### vocalpitch erase
+
+```ts
+readonly vocalpitch erase: "vocalparam.write" = 'vocalparam.write';
+```
+
+### vocalpitch modulate
+
+```ts
+readonly vocalpitch modulate: "vocalparam.write" = 'vocalparam.write';
+```
+
+### vocalpitch read
+
+```ts
+readonly vocalpitch read: "vocalparam.read" = 'vocalparam.read';
+```
+
+### vocalpitch remove-vibrato
+
+```ts
+readonly vocalpitch remove-vibrato: "vocalparam.write" = 'vocalparam.write';
+```
+
+### vocalpitch set-vibrato
+
+```ts
+readonly vocalpitch set-vibrato: "vocalparam.write" = 'vocalparam.write';
+```
+
+### vocalpitch set-voicing
+
+```ts
+readonly vocalpitch set-voicing: "vocalparam.write" = 'vocalparam.write';
+```
+
+### vocalpitch vibrato
+
+```ts
+readonly vocalpitch vibrato: "vocalparam.read" = 'vocalparam.read';
+```
+
+### vocalpitch voicing
+
+```ts
+readonly vocalpitch voicing: "vocalparam.read" = 'vocalparam.read';
+```
+
+### vocalpitch write
+
+```ts
+readonly vocalpitch write: "vocalparam.write" = 'vocalparam.write';
 ```
 
 ### voice collect

@@ -174,6 +174,13 @@ describe("the manifest-scoped client", () => {
     expectTypeOf<ManifestClient<typeof READS_AND_WRITES_CLIPS>>().not.toHaveProperty("track");
   });
 
+  it("reaches what the extension can do without, too", () => {
+    const manifest = { ...READS_CLIPS, optionalCapabilities: ["track.read"] } as const satisfies ExtensionManifest;
+    expectTypeOf<ManifestClient<typeof manifest>>().toHaveProperty("clip");
+    expectTypeOf<ManifestClient<typeof manifest>["track"]>().toHaveProperty("list");
+    expectTypeOf<ManifestClient<typeof manifest>["track"]>().not.toHaveProperty("create");
+  });
+
   it("admits a token as a request, and a Surface Profile ceiling not at all", () => {
     expectTypeOf<"clip.read">().toExtend<RequestedCapability>();
     // The name resolves — `PROFILES` publishes it — but it is the ceiling a grant

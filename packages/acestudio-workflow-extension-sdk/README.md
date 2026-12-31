@@ -52,6 +52,32 @@ lifecycle policy decides how ACE Studio supervises the process — a `one-shot`
 run is over when `activate` resolves, a `persistent` peer stays up until it is
 stopped.
 
+## Running on an older ACE Studio
+
+An ACE Studio that lacks a capability in `capabilities` refuses the install. Put one
+the extension can do without in `optionalCapabilities` instead: ACE Studio grants it
+where it has it, and the extension asks before using it.
+
+```ts
+capabilities: ["clip.read"],
+optionalCapabilities: ["automation.read"],
+```
+
+```ts
+if (ctx.grant.has("automation.read")) {
+  await ctx.client.automation.list({ /* … */ });
+}
+```
+
+A capability says what the user allowed, not that every method behind it is there. The
+types describe the ACE Studio this SDK was generated from, and an older one can lack a
+method, ignore a parameter or leave out a result field that was added since.
+
+`minStudioVersion` is for an extension that cannot run below a certain release. An
+older ACE Studio then refuses the install and tells the user which version it needs.
+
+ACE Studio 2.3.0 and older ignore both fields.
+
 ## The UI paved road
 
 Declare `ui: { assets }` and the SDK serves your built page on loopback, announces

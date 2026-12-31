@@ -36,16 +36,23 @@ export interface HandshakeParams {
      */
     authToken: string;
     /**
-     * The version of this handshake's wire contract that the peer speaks.
+     * The newest version of this wire contract that the peer speaks.
      *
      * One number for the seam rather than one per driver: the MV runtime host
      * and the extension host serve the same core methods to the same client
-     * library, and that library announces a single version to whichever socket
-     * it opens, so two numbers would leave it able to satisfy only one of them.
-     * Any difference fails the handshake — the value is the major, and there is
-     * no minor to tolerate.
+     * library, and that library announces the same versions to whichever socket
+     * it opens.
+     *
+     * It goes up only for a change that breaks the other side. An addition does
+     * not move it, so there is no minor number either.
      */
     protocolVersion: number;
+    /**
+     * The oldest version the peer still speaks; absent when it speaks only
+     * `protocolVersion`. The host picks the newest version both ends speak and
+     * refuses the session when there is none.
+     */
+    oldestProtocolVersion?: number;
     /**
      * Capability names the peer asks for — profiles and/or tokens. What is
      * actually granted is the host's decision, and may be narrower or wider than
@@ -56,12 +63,25 @@ export interface HandshakeParams {
 
 /** Result of `session.handshake` — the host's side of the negotiation. */
 export interface HandshakeResult {
-    /** The protocol version the host accepted (both sides exchange it). */
+    /** The protocol version this session runs on: the newest both ends speak. */
     acceptedProtocolVersion: number;
     /** The session's Grant as flat, canonical, sorted token names. */
     grantedTokens: string[];
     /** The per-session id the host minted. */
     sessionId: string;
+    /**
+     * This Studio's version, `major.minor.patch`. For a log line or a message to the
+     * user; ask `methodRevisions` whether something is there.
+     */
+    studioVersion?: string;
+    /**
+     * Every method this Studio serves on this connection, by wire name, with its
+     * revision. A method starts at 1 and goes up when its request gains a field, so
+     * a field that came with revision 3 is dropped in silence by a Studio that says
+     * 2. A method is listed whether or not the session was granted it: read
+     * `grantedTokens` for that.
+     */
+    methodRevisions?: Record<string, number>;
 }
 
 /** Parameters of `session.ping`. */
@@ -90,6 +110,12 @@ export interface ProjectRelocatedParams {
      * Where the peer's project folder is now. On a committed move this is the
      * destination; on an abandoned one it is the path the peer already had, which
      * is what makes an unchanged value a bare "carry on".
+     *
+     * This is the project folder, not a folder inside it. A peer that works under
+     * a folder the project manages — the MV Agent Runtime under the MV session
+     * folder — reads that folder from its own Operation (`project session-folder`)
+     * when this arrives, because where a managed folder sits inside the project
+     * is Studio's to decide.
      */
     projectFolder: string;
     /**
@@ -100,8 +126,8 @@ export interface ProjectRelocatedParams {
      * Carried so the announcement is self-contained: a peer repointing its cached
      * paths can rewrite them from the pair it was handed, instead of diffing
      * against whatever it believes it was holding. A peer that missed the
-     * announcement entirely reads `project session-folder`, which reports the same
-     * fact about the MV session folder.
+     * announcement entirely reads the folders it works under from their own
+     * Operations.
      */
     previousProjectFolder?: string;
 }

@@ -134,6 +134,16 @@ Target track UUID in braces format. The definitive handle: it names a track in e
 
 ***
 
+### withPitch?
+
+```ts
+optional withPitch?: boolean;
+```
+
+Draw the pitch curves the source file holds as User Pitch. **UfData only**, off by default. The target must be a Sing track.
+
+***
+
 ### withTempo?
 
 ```ts

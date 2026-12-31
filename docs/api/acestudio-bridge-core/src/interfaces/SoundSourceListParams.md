@@ -57,7 +57,7 @@ Only list sources that play through this model: voices whose vocal synth models 
 ### origin?
 
 ```ts
-optional origin?: ("cloned" | "premade" | "community" | "blended")[];
+optional origin?: ("customized" | "cloned" | "premade" | "community" | "blended")[];
 ```
 
 Only list sources from these libraries. Omit for everything.

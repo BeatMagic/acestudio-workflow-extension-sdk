@@ -10,7 +10,7 @@ Arguments for `lyric fill`.
 optional alignLinesToSentences?: boolean;
 ```
 
-Map line N of the input to sentence N, counting from the addressed sentence. Requires addressing by `sentenceIndex`, since there are no sentences to align to otherwise. DEFAULTS OFF: `LRCSplitter` calls `simplified()`, so newlines flatten to spaces and the lyrics panel's line-per-sentence seeding is presentation only — text that merely happens to contain a newline must not change meaning. A caller filling a verse has a use for the alignment that a person typing into a box does not.
+Map line N of the input to sentence N, counting from the addressed sentence. Requires addressing by `sentenceIndex`, since there are no sentences to align to otherwise. DEFAULTS OFF: lyrics splitting flattens whitespace, so newlines become spaces and the lyrics panel's line-per-sentence seeding is presentation only — text that merely happens to contain a newline must not change meaning. A caller filling a verse has a use for the alignment that a person typing into a box does not.
 
 ***
 
@@ -20,7 +20,7 @@ Map line N of the input to sentence N, counting from the addressed sentence. Req
 optional asBatchEditor?: boolean;
 ```
 
-Emulate the lyrics panel: the `OneByOne` filler over the selection, NOT following note language. The only path that reads `skipTenuto` and `continueFill`, because it is the only path the app reads them on.
+Emulate the lyrics panel: the `one-by-one` filler over the selection, NOT following note language. The only path that reads `skipTenuto` and `continueFill`, because it is the only path the app reads them on.
 
 ***
 
@@ -100,7 +100,7 @@ Read `skipTenuto` and `continueFill` from the user's saved lyrics-panel checkbox
 optional fromSentence?: boolean;
 ```
 
-Emulate the phrase box over a selection of more than one note: the `TenutoStandby` filler over the target group, following note language. The DEFAULT, and spellable so a script can say what it means.
+Emulate the phrase box over a selection of more than one note: the `tenuto-standby` filler over the target group, following note language. The DEFAULT, and spellable so a script can say what it means.
 
 ***
 
@@ -110,7 +110,7 @@ Emulate the phrase box over a selection of more than one note: the `TenutoStandb
 optional fromSingleNote?: boolean;
 ```
 
-Emulate the phrase box over one note: the `OneByOne` filler in single-note mode, spilling forward to the end of the clip and skipping no melismatic notes, following note language.
+Emulate the phrase box over one note: the `one-by-one` filler in single-note mode, spilling forward to the end of the clip and skipping no melismatic notes, following note language.
 
 ***
 

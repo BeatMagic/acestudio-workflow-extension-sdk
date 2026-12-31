@@ -32,6 +32,16 @@ Always "direct".
 
 ***
 
+### from
+
+```ts
+from: number;
+```
+
+Where the split part starts, in ticks: the span asked for, cut to the clip. The stems land here, and the source is cut here.
+
+***
+
 ### jobClass
 
 ```ts
@@ -60,10 +70,20 @@ Which stem set a split produces — the Stem Splitter panel's four choices. `bas
 
 ***
 
+### to
+
+```ts
+to: number;
+```
+
+Where the split part ends (exclusive), in ticks. The source is turned off between `from` and here.
+
+***
+
 ### trackUuids
 
 ```ts
 trackUuids: string[];
 ```
 
-The tracks created to receive the stems, in stem order, inserted below the source clip's track, as braced UUIDs. They exist already and are empty; each stem lands in its own track as the job settles.
+The tracks prepared to receive the stems, in stem order, directly below the source clip's track, as braced UUIDs: a row there that was free over the split part is reused, the others inserted. They are empty over that part; each stem lands in its own track as the job settles.

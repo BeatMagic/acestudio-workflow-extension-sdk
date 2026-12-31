@@ -4,13 +4,23 @@ Arguments for `audio-plugin editor open`.
 
 ## Properties
 
+### focus?
+
+```ts
+optional focus?: boolean;
+```
+
+Bring Studio and the editor window to the front, taking focus from whatever app the user is in. Off by default: the editor appears in Studio without bringing Studio forward, so an agent working beside the user does not pull them out of the app they are typing in (ADR 0179 §3).
+
+***
+
 ### instance?
 
 ```ts
 optional instance?: string;
 ```
 
-Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address.
+Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address.
 
 ***
 
@@ -20,7 +30,7 @@ Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The inst
 optional noReveal?: boolean;
 ```
 
-Refuse rather than move the user's view. `editor open` reveals by default: an editor off screen is brought back by the view move showing it needs — the caret, and the selection that rides with it, onto the plugin's track, and for a built-in the FX panel brought there with the Fx tab selected. With this set, that case answers `REVEAL_REQUIRED` instead, and nothing has moved. An editor already on screen is raised where it stands and refuses nothing. One flag for both kinds: reveal's defining act is the caret move (ADR 0152 §3), so a caller that has not checked `kind` needs no second flag.
+Refuse with `REVEAL_REQUIRED` rather than move the user's view, which `editor open` does by default (ADR 0152 §3); nothing has moved. An editor already on screen is raised where it stands and refuses nothing. One flag for both kinds, so a caller that has not checked `kind` needs no second flag.
 
 ***
 

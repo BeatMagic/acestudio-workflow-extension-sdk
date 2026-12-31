@@ -10,7 +10,17 @@ Arguments for `track create`.
 optional index?: number;
 ```
 
-0-based position to insert at, in the index space the new track's region uses. Omit to append after the last content track.
+Zero-based row in the new track's region. In the Arrangement this names a top-level row. A vacant row is filled in place, an occupied row opens space. Mutually exclusive with `into`. Omit both to append at the top level or the end of the pinned band.
+
+***
+
+### into?
+
+```ts
+optional into?: string;
+```
+
+UUID of a destination Group Track. Append after its last child row.
 
 ***
 
@@ -40,4 +50,4 @@ Create the track with this sound source already on it, by display name or ref â€
 optional type?: string;
 ```
 
-Track type to create: `sing`, `instrument`, `genericMidi`, `audio`, `video`, or `marker` â€” the same spellings `trackType` is reported in, matched case-insensitively. Optional when `source` is given, which implies the type.
+Track type to create: `sing`, `instrument`, `genericMidi`, `audio`, `group`, `video`, or `marker`, matched case-insensitively. A new Group Track holds one Empty track. Optional when `source` implies the type.

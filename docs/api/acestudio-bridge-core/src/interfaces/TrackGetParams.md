@@ -20,7 +20,7 @@ Which index space `trackIndex` counts in: `arrangement` (the default), `video`, 
 optional trackIndex?: number;
 ```
 
-0-based position in `region` (users see arrangement tracks numbered from 1). Mutually exclusive with `trackUuid`. An empty arrangement slot is a valid target here and answers with `trackType: "Empty"` — reading is how a caller learns that an index it saw in a listing is padding (ADR 0129 §4). So the range this accepts is every slot the arrangement holds, not only the ones up to its last content track; a write, which cannot take an empty slot, stops at the content range instead.
+0-based position in `region` (users see arrangement tracks numbered from 1). Mutually exclusive with `trackUuid`. Reading a vacant Arrangement row returns its region and index with trackType "Empty". The row acquires a track only on a supported write.
 
 ***
 

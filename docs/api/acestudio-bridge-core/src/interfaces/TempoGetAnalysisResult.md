@@ -232,4 +232,4 @@ How much audio was analyzed, in seconds.
 offsetSec: number;
 ```
 
-Where the analyzed range starts inside the source audio, in seconds from that audio's own origin. For a clip, its trim-in point.
+Where the analyzed range starts inside the source audio, in seconds from that audio's own origin. Always 0 today, for a clip as much as for a file: every analysis reads the whole source rather than the audible window, so a clip's trim-in point does not bound it (#3663). Reported rather than assumed, because it is what the beat times below are measured from.

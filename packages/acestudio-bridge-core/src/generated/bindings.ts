@@ -3,14 +3,15 @@
 // The public capability bindings: the operations the capability registry
 // publishes (ADR 0094 §2), plus the scaffolding every consumer shares.
 //
-// Surface version: 17.2
+// Surface version: 20.0
 
-/** The contract surface version these bindings were generated from (`feature.revision`). The host stamps its own into the handshake response as `surfaceVersion`, and nothing compares the two — deliberately, because one number cannot say whether a call will work, and a whole-surface gate would refuse a consumer over changes it never touches. The first position moves when a feature lands or something breaks, the second for a fixup; breaks are described in the `changelog` topic. Clearing the protocol handshake does not guarantee that any given method has the shape you expect: no method-level compatibility check exists yet, and building one is open work. */
-export const SURFACE_VERSION = '17.2';
+/** The contract surface version these bindings were generated from (`feature.revision`). The host stamps its own into the handshake response as `surfaceVersion`, and nothing compares the two — deliberately, because one number cannot say whether a call will work, and a whole-surface gate would refuse a consumer over changes it never touches. Released versions are monotonic, and a later release contains everything an earlier one did; that is all the number promises. A move in either position does not mean a feature landed or something broke, and reaching some version does not mean a given method exists. Changes that reach this package are described in its own `CHANGELOG.md`. Clearing the protocol handshake does not guarantee that any given method has the shape you expect: no method-level compatibility check exists yet, and building one is open work. */
+export const SURFACE_VERSION = '20.0';
 
 /** Every canonical error code, as a string-literal union. `BridgeError.code` narrows against it, so error handling is exhaustiveness-checked by the compiler. Codes are a contract; the message beside one is not. */
 export type BridgeErrorCode =
-    'ALREADY_APPLIED'
+    'ACCESS_DENIED'
+  | 'ALREADY_APPLIED'
   | 'AMBIGUOUS_SOURCE'
   | 'ANALYSIS_UNUSABLE'
   | 'AUDITION_NOT_SUPPORTED'
@@ -55,6 +56,7 @@ export type BridgeErrorCode =
   | 'SAVE_FAILED'
   | 'SCAN_IN_PROGRESS'
   | 'SESSION_INVALID'
+  | 'SPEECH_MENTION_UNMATCHED'
   | 'STALE_WRITE'
   | 'TIMEOUT'
   | 'TIME_UNIT_REQUIRED'
@@ -64,7 +66,10 @@ export type BridgeErrorCode =
   | 'UNKNOWN_CAPABILITY'
   | 'UNKNOWN_COMMAND'
   | 'UNSAVED_CHANGES'
-  | 'USER_BUSY';
+  | 'USER_BUSY'
+  | 'USER_RECORDING'
+  | 'WARP_EDITS_EXIST'
+  | 'WARP_EDITS_REPLACED';
 
 /** Element type and byte order of a bulk-data blob. Byte order is pinned in the contract — little-endian everywhere — so no consumer guesses it. */
 export type Dtype =
@@ -197,9 +202,12 @@ export interface DriverSurface {
 
 /** A capability token on the public surface. `grant.tokens` narrows to this union, so a token name typos at compile time. */
 export type CapabilityToken =
-    'audioplugin.control'
+    'app.state'
+  | 'audioplugin.control'
   | 'audioplugin.read'
   | 'audioplugin.write'
+  | 'automation.read'
+  | 'automation.write'
   | 'canvas.read'
   | 'caret.read'
   | 'caret.write'
@@ -212,16 +220,22 @@ export type CapabilityToken =
   | 'editor.read'
   | 'editor.write'
   | 'export.invoke'
+  | 'generative-history.control'
   | 'generative-history.read'
+  | 'generative-voice-library.read'
   | 'generative.add-a-layer'
   | 'generative.inspire-me'
   | 'generative.music-enhancer'
+  | 'generative.sound-generator'
+  | 'generative.speech-generator'
   | 'generative.stem-splitter'
   | 'generative.vocal-to-midi'
   | 'generative.voice-changer'
   | 'history.control'
   | 'history.read'
   | 'import.invoke'
+  | 'instrumentparam.read'
+  | 'instrumentparam.write'
   | 'job.control'
   | 'job.read'
   | 'lyric.read'
@@ -263,9 +277,12 @@ export type CapabilityToken =
 
 /** Every token in the union above, as a value: what the handshake's granted names are matched against to tell a token this artifact cannot name from one it does not recognise at all. */
 export const CAPABILITY_TOKENS = [
+    'app.state',
     'audioplugin.control',
     'audioplugin.read',
     'audioplugin.write',
+    'automation.read',
+    'automation.write',
     'canvas.read',
     'caret.read',
     'caret.write',
@@ -278,16 +295,22 @@ export const CAPABILITY_TOKENS = [
     'editor.read',
     'editor.write',
     'export.invoke',
+    'generative-history.control',
     'generative-history.read',
+    'generative-voice-library.read',
     'generative.add-a-layer',
     'generative.inspire-me',
     'generative.music-enhancer',
+    'generative.sound-generator',
+    'generative.speech-generator',
     'generative.stem-splitter',
     'generative.vocal-to-midi',
     'generative.voice-changer',
     'history.control',
     'history.read',
     'import.invoke',
+    'instrumentparam.read',
+    'instrumentparam.write',
     'job.control',
     'job.read',
     'lyric.read',
@@ -328,11 +351,45 @@ export const CAPABILITY_TOKENS = [
     'workflow.ui',
 ] as const satisfies readonly CapabilityToken[];
 
+// --- app -------------------------------------------------------------------
+
+/** Success payload of `app awaiting-user`. */
+export interface AppAwaitingUserResult {
+    /** One screen that is up and that only the user can clear. */
+    awaitingUser?: {
+        /** The sentence to hand to the user, written for the agent to relay as-is ("Ask the user to finish signing in to ACE Studio, then retry."). The deliverable, not decoration: an agent that cannot name the right instruction is back to guessing, and "sign in" is the one instruction that unblocks a signed-out user. */
+        note: string;
+        /** Which stage of bring-up the screen belongs to. An **open** vocabulary. The values this build emits are `sign-in` (a sign-in screen is up), `first-run-setup` (the first-run introduction is up) and `onboarding` (the first-run setup steps are up). A consumer must treat a value it does not recognise as an unknown stage it still surfaces, with the note beside it, rather than as a protocol error (ADR 0133): a newer Studio may report a stage this caller predates, and the note is still the sentence to relay. */
+        stage: string;
+    };
+    /** Whether the editor is built and the sign-in screen is not up. While it is false, commands that need the editor cannot run. Absent from a host that predates the field. */
+    editorReady?: boolean;
+    /** What keeps part of ACE Studio from working while it runs. `ACCESS_DENIED`: the system refused to run the process local AI features need. Absent when there is nothing to report. */
+    warnings?: {
+        /** SCREAMING_SNAKE_CASE identifier, registered in the CLI's `error-codes` topic beside the error codes. */
+        code: string;
+        /** What to do about it if it was not intended. Absent where the message leaves nothing to act on. */
+        hint?: string;
+        /** What happened, composed at the warning site. */
+        message: string;
+    }[];
+}
+
+/** The `app` operations, mirroring the canonical operation tree 1:1. */
+export interface AppOperations {
+    /**
+     * Report the screen standing between the user and progress, if one is up, with a sentence the caller can relay to its user. Leaves `awaitingUser` absent when nothing is blocking.
+     *
+     * Requires the `app.state` capability.
+     */
+    awaitingUser(options?: CallOptions): Promise<AppAwaitingUserResult>;
+}
+
 // --- audio-plugin ----------------------------------------------------------
 
 /** Arguments for `audio-plugin apply-preset`. */
 export interface AudioPluginApplyPresetParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** The preset's path in the library, as `list-presets` reports it: `Vocals/Warm Verb`, or a bare name at the root. */
     preset: string;
@@ -358,7 +415,7 @@ export interface AudioPluginApplyPresetResult {
 
 /** Arguments for `audio-plugin editor capture`. */
 export interface AudioPluginEditorCaptureParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id. */
     instance?: string;
     /** Downscale the image so its width is at most this many pixels, keeping the aspect ratio — a cheap grounding frame for a vision model's input budget. The result's `scale` then says how many of ITS pixels make one logical point, so coordinates still divide back. Absent: full resolution, one pixel per physical pixel. */
     maxWidth?: number;
@@ -430,7 +487,7 @@ export interface AudioPluginEditorClickResult {
 export interface AudioPluginEditorCloseParams {
     /** Close even though the editor is off screen. `editor close` runs the user's × gesture, which clears the track's memory with the window, so an editor that is off screen because the caret is on another track has no × the user could click — and the close would edit a layout they cannot see. That case is refused with `EDITOR_PARKED`; set this to close it anyway, when the user has actually asked for it. The rule is the caret for a built-in's inline body too, which has no memory for `parked` to read, so one flag serves both kinds. */
     force?: boolean;
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
@@ -561,7 +618,7 @@ export interface AudioPluginEditorHoverResult {
 
 /** Arguments for `audio-plugin editor info`. */
 export interface AudioPluginEditorInfoParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
@@ -583,9 +640,9 @@ export interface AudioPluginEditorInfoResult {
     kind: 'inline' | 'vendor' | 'generic' | 'unavailable';
     /** The name shown for that plugin. */
     name?: string;
-    /** True when the editor is up on a surface the runtime can reach — on screen, whichever kind. For an external plugin: its window is on screen right now, which is the editor's track remembering it open AND that track being the caret's, since a caret move to another track parks the window and keeps the memory. For a built-in: its body is expanded AND the FX panel is showing that insert — the panel shows one track's chain at a time, so an expanded body on another track is not open. Scroll position within the panel does not enter into it. The one precondition every editor atom has; the remedy when false is always `editor open`. */
+    /** True when the editor is up on a surface the runtime can reach — on screen, whichever kind. For an external plugin: its window is on screen right now, which is the editor's track remembering it open AND that track being the caret's, since a caret move to another track parks the window and keeps the memory. For a built-in: its card is expanded AND the bottom region shows the Plugins Rack on that insert's chain — the Rack shows one chain at a time, so an expanded card on another track is not open. Scroll position within the Rack does not enter into it. The one precondition every editor atom has; the remedy when false is always `editor open`. */
     open: boolean;
-    /** True when the editor is PARKED: its track remembers it open, and the caret is on another track, so nothing is on screen for it and moving the caret back is what brings it up again (ADR 0152 §2). Reported, never gated on. It sits beside `open` to answer a different question — not *may I act here*, which is `open` alone, but *why is this editor not on screen*. The atoms keep `open` as their single precondition and `EDITOR_NOT_OPEN` as their single refusal, so no recipe branches on this (ADR 0148 §2). A state of the EDITOR rather than of a window: a project that loads with an editor remembered open reports `parked` from the moment it loads, before any window exists. The master is a track here like any other. Never true beside `open`. What it separates is an editor the user parked from one nobody ever opened, which both read `open: false`. Always false for a built-in's inline body (`kind: inline`). Parked takes an editor its track remembers open, and a built-in has no such memory: a chip's body is expanded unless someone collapsed it, so the only rule available would read true for every uncollapsed insert off the caret — nearly all of them — which reports where the caret is and not anything about the editor. Nor is there a vanished editor to explain: the FX panel shows the caret's track by construction, so a built-in's body is where its insert is, and `open` alone already says whether it is on screen. */
+    /** True when the editor is PARKED: its track remembers it open, and the caret is on another track, so nothing is on screen for it and moving the caret back is what brings it up again (ADR 0152 §2). Reported, never gated on. It sits beside `open` to answer a different question — not *may I act here*, which is `open` alone, but *why is this editor not on screen*. The atoms keep `open` as their single precondition and `EDITOR_NOT_OPEN` as their single refusal, so no recipe branches on this (ADR 0148 §2). A state of the EDITOR rather than of a window: a project that loads with an editor remembered open reports `parked` from the moment it loads, before any window exists. The master is a track here like any other. Never true beside `open`. What it separates is an editor the user parked from one nobody ever opened, which both read `open: false`. Always false for a built-in's inline body (`kind: inline`): it has no remembered-open state to be off screen against, and `open` alone says whether its body is on screen (ADR 0152 §2). */
     parked: boolean;
     /** Whether the editor can be resized: what a vendor view declares, free resize for Studio's own pages, and false for a built-in's body, which takes the panel's width. Absent while the editor is not open. */
     resizable?: boolean;
@@ -639,9 +696,11 @@ export interface AudioPluginEditorKeyResult {
 
 /** Arguments for `audio-plugin editor open`. */
 export interface AudioPluginEditorOpenParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Bring Studio and the editor window to the front, taking focus from whatever app the user is in. Off by default: the editor appears in Studio without bringing Studio forward, so an agent working beside the user does not pull them out of the app they are typing in (ADR 0179 §3). */
+    focus?: boolean;
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
-    /** Refuse rather than move the user's view. `editor open` reveals by default: an editor off screen is brought back by the view move showing it needs — the caret, and the selection that rides with it, onto the plugin's track, and for a built-in the FX panel brought there with the Fx tab selected. With this set, that case answers `REVEAL_REQUIRED` instead, and nothing has moved. An editor already on screen is raised where it stands and refuses nothing. One flag for both kinds: reveal's defining act is the caret move (ADR 0152 §3), so a caller that has not checked `kind` needs no second flag. */
+    /** Refuse with `REVEAL_REQUIRED` rather than move the user's view, which `editor open` does by default (ADR 0152 §3); nothing has moved. An editor already on screen is raised where it stands and refuses nothing. One flag for both kinds, so a caller that has not checked `kind` needs no second flag. */
     noReveal?: boolean;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
@@ -657,13 +716,13 @@ export interface AudioPluginEditorOpenParams {
 
 /** Success payload of `audio-plugin editor open`. */
 export interface AudioPluginEditorOpenResult {
-    /** True when the editor was already open — a window on screen, or a built-in's body expanded on the shown panel — and the call raised or scrolled to it rather than opening it. */
+    /** True when the editor was already open — a window on screen, or a built-in's card expanded in the shown Rack — and the call raised or scrolled to it rather than opening it. */
     alreadyOpen: boolean;
     /** Instance id of the plugin whose editor was opened. */
     instanceId: string;
     /** The name shown for that plugin. */
     name?: string;
-    /** True when the call moved the user's view to put the editor on screen: a window off the caret's chain had the caret — and the selection that moves with it — moved onto its track, or a built-in's body had the FX panel brought there and its Fx tab selected. False when nothing had to move: the editor was already open, or already on the caret's track with the panel showing it. */
+    /** True when the call moved the user's view to put the editor on screen (ADR 0152 §3). False when nothing had to move: the editor was already open, or already on the caret's track with the Rack showing it. */
     revealed: boolean;
 }
 
@@ -777,7 +836,7 @@ export interface AudioPluginEditorWheelResult {
 export interface AudioPluginExportPresetParams {
     /** The container a preset crosses the wire in. Both are files a person could also save from the app's preset menu; each is told from the other by its first bytes, which is what lets `import-preset` take either without being told. The bare state bytes inside either are not a container and are not on this list — `get-state` / `set-state` carry them. */
     format?: 'ace' | 'plugin-format';
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
@@ -807,7 +866,7 @@ export interface AudioPluginExportPresetResult {
 
 /** Arguments for `audio-plugin find-presets`. */
 export interface AudioPluginFindPresetsParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Text to look for in preset names: a case-insensitive substring, matched in every folder of the library. */
     name: string;
@@ -825,7 +884,7 @@ export interface AudioPluginFindPresetsParams {
 
 /** Success payload of `audio-plugin find-presets`. */
 export interface AudioPluginFindPresetsResult {
-    /** Instance id of the plugin that was read. Session-scoped. */
+    /** Instance id of the plugin that was read. */
     instanceId: string;
     /** The name shown for that plugin. */
     name?: string;
@@ -856,7 +915,7 @@ export interface AudioPluginFindPresetsResult {
 export interface AudioPluginGetParamsParams {
     /** Keep only parameters whose display name or `paramId` matches. A glob by default, matched case-insensitively against the whole string. */
     filter?: string;
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
@@ -878,7 +937,7 @@ export interface AudioPluginGetParamsResult {
     filter?: string;
     /** Content fingerprint of this plugin's parameter state. Carry it back as the reserved `fingerprint` argument on `audio-plugin set-param` or `audio-plugin apply-preset` to fail STALE_WRITE instead of overwriting edits made since this read. Covers the plugin's whole parameter state whether or not `filter` narrowed the list, because that is what the write it guards can disturb. */
     fingerprint: Fingerprint;
-    /** Instance id of the plugin that was read. The instrument slot carries one like any insert — session-scoped, so store the `slot` keyword, not this. */
+    /** Instance id of the plugin that was read. The instrument slot carries one like any insert, but the `slot` keyword is its address. */
     instanceId: string;
     /** The name shown for that plugin. */
     name?: string;
@@ -923,7 +982,7 @@ export interface AudioPluginGetParamsResult {
 
 /** Arguments for `audio-plugin get-state`. */
 export interface AudioPluginGetStateParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
@@ -953,7 +1012,7 @@ export interface AudioPluginGetStateResult {
 export interface AudioPluginImportPresetParams {
     /** Opaque bytes in the bulk envelope every bulk field on this surface travels in (`help curve-encoding`): `count` elements of `dtype`, base64 in `data`. A decoded byte length that disagrees with `count` is a hard reject, so a payload truncated in transit fails loudly instead of quietly applying a shorter state. Carried by the preset and FX-chain blob verbs — `audio-plugin export-preset` / `import-preset`, `get-state` / `set-state`, `fx export-chain` / `import-chain` — for the whole file, or the whole state, as one blob. What the bytes are is the operation's business and is said on each. */
     blob: TypedArrayFor<'u8'>;
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** The preset label to show on the plugin afterwards. Defaults to the name an `ace` container carries; a `plugin-format` container carries none, so without this the plugin shows no preset label. */
     name?: string;
@@ -1028,7 +1087,7 @@ export interface AudioPluginListParamsParams {
     detail?: boolean;
     /** Keep only parameters whose display name or `paramId` matches. A glob by default — `*` for any run of characters, `?` for one — matched case-insensitively against the whole string, so `*gain*` is the substring form. Omitted means every parameter. */
     filter?: string;
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
@@ -1048,7 +1107,7 @@ export interface AudioPluginListParamsParams {
 export interface AudioPluginListParamsResult {
     /** The `filter` pattern this answer was narrowed by. Absent when the answer is the plugin's whole parameter list. */
     filter?: string;
-    /** Instance id of the plugin that was read. The instrument slot carries one like any insert — session-scoped, so store the `slot` keyword, not this. */
+    /** Instance id of the plugin that was read. The instrument slot carries one like any insert, but the `slot` keyword is its address. */
     instanceId: string;
     /** The name shown for that plugin. */
     name?: string;
@@ -1091,7 +1150,7 @@ export interface AudioPluginListParamsResult {
 export interface AudioPluginListPresetsParams {
     /** The folder to list: a `/`-separated path under the plugin's preset directory. Omit it, or pass the empty string, for the directory itself. A folder that does not exist is refused with NOT_FOUND. */
     folder?: string;
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
@@ -1120,7 +1179,7 @@ export interface AudioPluginListPresetsResult {
         /** Absolute path of the directory. Absent while only bundled presets are filed there and the user has no directory of that name: bundled presets ship inside the app. */
         path?: string;
     }[];
-    /** Instance id of the plugin that was read. The instrument slot carries one like any insert — session-scoped, so store the `slot` keyword, not this. */
+    /** Instance id of the plugin that was read. The instrument slot carries one like any insert, but the `slot` keyword is its address. */
     instanceId: string;
     /** The name shown for that plugin. */
     name?: string;
@@ -1147,7 +1206,7 @@ export interface AudioPluginListPresetsResult {
 
 /** Arguments for `audio-plugin move-preset`. */
 export interface AudioPluginMovePresetParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** The preset to move, by its path in the library. */
     preset: string;
@@ -1177,7 +1236,7 @@ export interface AudioPluginMovePresetResult {
 
 /** Arguments for `audio-plugin remove-preset`. */
 export interface AudioPluginRemovePresetParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** What to remove, by its path in the library: a preset (`Vocals/Warm Verb`), or a folder (`Vocals`, or `Vocals/`) — which has to be empty. A folder that still holds a preset or another folder is refused with FOLDER_NOT_EMPTY, so one call cannot trash a subtree. Where a preset and a folder share a path the preset is meant; a trailing `/` means the folder. */
     preset: string;
@@ -1205,7 +1264,7 @@ export interface AudioPluginRemovePresetResult {
 
 /** Arguments for `audio-plugin save-preset`. */
 export interface AudioPluginSavePresetParams {
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Replace the preset already at that path. Without it, a collision is refused rather than silently replacing someone's preset. */
     overwrite?: boolean;
@@ -1251,14 +1310,16 @@ export interface AudioPluginScanResult {
 
 /** Arguments for `audio-plugin set`. */
 export interface AudioPluginSetParams {
-    /** Whether the insert is bypassed. Separate from `enabled` because the mixer keeps them separate. Refused on the instrument slot: for an instrument the bypass path emits silence where an effect passes the dry signal, so bypass and disable would be two switches with one observable outcome and no way to tell which was used. */
+    /** Deprecated FX insert compatibility field. On enabled inserts, use `on` with the inverse value. This field can also write a disabled insert's stored switch. `on` and `bypassed` are mutually exclusive. */
     bypassed?: boolean;
-    /** Whether the plugin processes at all. A disabled plugin keeps its state. */
+    /** Enable or disable the plugin. A disabled plugin keeps its state and leaves latency compensation. */
     enabled?: boolean;
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Rename the plugin. An empty string clears the rename, so the plugin's own display name shows again. */
     name?: string;
+    /** FX insert On/Off. Off passes dry audio with latency compensated. The insert must be enabled. Use `enabled` for the instrument slot. */
+    on?: boolean;
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
     rack?: 'pre';
     /** Which index space `trackIndex` counts in: `arrangement` (the default), `video` or `marker`. The regions are isolated index spaces, so an index read against the wrong one names an unrelated track. Ignored beside `trackUuid`, which needs no region. */
@@ -1275,29 +1336,51 @@ export interface AudioPluginSetParams {
 export interface AudioPluginSetResult {
     /** One insert as every chain-shaped read and write reports it — `fx` results and the `audio-plugin slots` listing alike. */
     insert?: {
-        /** Whether the insert is bypassed. Bypass and enable are separate switches on this surface because they are separate in the mixer. */
+        /** Deprecated FX insert compatibility field. The inverse of `on`. */
         bypassed: boolean;
         /** Where a mount left one plugin's editor, as the mount verbs — `fx add`, `fx insert-chain`, `fx apply-chain` — report it per plugin they mounted (ADR 0152 §5). The pair is `audio-plugin editor info`'s `open` / `parked` with the same meanings, read at the moment the mount completes. */
         editorState?: {
-            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded on the FX panel showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
+            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded in the Plugins Rack showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
             open: boolean;
             /** True when the mount left the editor PARKED: an external plugin whose track now remembers it open while the caret is on another track, so nothing is on screen for it and `audio-plugin editor open` is what shows it (ADR 0152 §2). Never true for a built-in's inline body — only a window parks. */
             parked: boolean;
         };
-        /** Whether the insert is processing. */
+        /** Whether the insert participates in the signal path and latency compensation. */
         enabled: boolean;
         /** The plugin formats an entry can be in. `native` is ACE's own built-in effect set; which of the others exist depends on the platform (no AU on Windows). An external instrument is always one of the third-party formats. */
         format?: 'native' | 'vst3' | 'vst2' | 'au';
         /** True for a loaded third-party plugin — not a built-in, not missing, not a ghost. The `fx` editor pair is not gated on this: a missing plugin reads false here and its window still opens, on the install page. */
         hasEditor?: boolean;
-        /** Instance id addressing this entry. Session-scoped: the backend re-mints it on every re-insert, including project load. */
+        /** Instance id addressing this entry. The project's own: kept across a reorder, save and reopen. */
         instanceId: string;
         /** True when the project names a plugin this machine cannot load. The slot is kept so it survives until the plugin is installed; its parameters cannot be read or written. */
         missing: boolean;
         /** The name shown for this insert: the user's rename when it has one, otherwise the plugin's own display name. */
         name: string;
+        /** The insert's On/Off switch. Off passes dry audio with latency compensated. When the insert is disabled, this reports its retained switch state. */
+        on: boolean;
         /** Name of the last-applied library preset, absent for none. */
         presetName?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
         /** 0-based position in the chain. An integer, and deliberately so: the instrument slot is never numbered among these, so a caller walking positions can only ever name a chain insert (ADR 0144 §2). */
         slot: number;
         /** Which effect this is, in the `audio-plugin list-available` namespace. */
@@ -1307,7 +1390,7 @@ export interface AudioPluginSetResult {
     };
     /** How many inserts the chain holds. Present beside `insert`; absent for the instrument slot, which is not in the chain. */
     insertCount?: number;
-    /** The instrument slot's row in a `slots` listing: the one slot that is named rather than numbered. Deliberately not an `InsertEntry`, and deliberately without an `instanceId`: the slot is not in the chain, and its backend id is session-scoped, re-minted on every re-insert including project load — the reserved `slot` keyword is the address instead. */
+    /** The instrument slot's row in a `slots` listing: the one slot that is named rather than numbered. Deliberately not an `InsertEntry`, and deliberately without an `instanceId`: the slot is not in the chain — the reserved `slot` keyword is the address instead. */
     instrument?: {
         /** Whether the instrument is processing. A disabled instrument stays mounted with its state intact. Absent when nothing is mounted. */
         enabled?: boolean;
@@ -1323,6 +1406,26 @@ export interface AudioPluginSetResult {
         mounted: boolean;
         /** The name shown for the mounted instrument: the user's rename when it has one, otherwise the plugin's own display name. Absent when nothing is mounted. */
         name?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
         /** Always the reserved word `instrument` — the spelling the `slot` addressing argument accepts for this row, where an insert's row carries a number. */
         slot: string;
         /** Which plugin is mounted, in the `audio-plugin list-available` namespace. Absent when nothing is mounted. */
@@ -1344,7 +1447,7 @@ export interface AudioPluginSetResult {
 export interface AudioPluginSetParamParams {
     /** The new value as the plugin displays it — `-3 dB`, `200 Hz`, `Bell`, `On` — the same text `audio-plugin get-params` reports as `valueText`. The host asks the plugin to read the text, verifies against the plugin's own display, and writes the value that matches; a plugin whose conversion is one-way or disagrees with its own display is searched in-process — a choice by its options, a range by bisecting on the number the display shows — until the display matches. Case, spacing and decimals are the plugin's to vary (`200 Hz` finds `200.0 Hz`); a unit the parameter does not display in, a number outside what it displays, or a name no option has is refused with INVALID_ARG rather than approximated. The result's `param.valueText` is what was achieved: a plugin that rounds its display lands on the nearest text it can show, so compare it with what you asked. */
     display?: string;
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** Which parameter, as a `paramId` from `audio-plugin get-params`. */
     param: string;
@@ -1403,7 +1506,7 @@ export interface AudioPluginSetParamResult {
 export interface AudioPluginSetStateParams {
     /** Opaque bytes in the bulk envelope every bulk field on this surface travels in (`help curve-encoding`): `count` elements of `dtype`, base64 in `data`. A decoded byte length that disagrees with `count` is a hard reject, so a payload truncated in transit fails loudly instead of quietly applying a shorter state. Carried by the preset and FX-chain blob verbs — `audio-plugin export-preset` / `import-preset`, `get-state` / `set-state`, `fx export-chain` / `import-chain` — for the whole file, or the whole state, as one blob. What the bytes are is the operation's business and is said on each. */
     blob: TypedArrayFor<'u8'>;
-    /** Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
     instance?: string;
     /** The preset label to show on the plugin afterwards. Without it the plugin shows no preset label. */
     name?: string;
@@ -1427,6 +1530,186 @@ export interface AudioPluginSetStateResult {
     presetName?: string;
 }
 
+/** Arguments for `audio-plugin sidechain set`. */
+export interface AudioPluginSidechainSetParams {
+    /** True clears the source, so nothing feeds the sidechain. Mutually exclusive with the source fields; false is the same as leaving it out. */
+    clearSource?: boolean;
+    /** Switch the sidechain in or out. Switching it in when the stored source would now close a signal loop switches it in and clears the source, in the same undo step. */
+    enabled?: boolean;
+    /** Level of the sidechain signal in dB, at most +24. -120 and below are the off, stored as silence. Above +24, or not a number, is `INVALID_ARG`: the level is never clamped. */
+    gainDb?: number;
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    instance?: string;
+    /** Which index space `trackIndex` counts in: `arrangement` (the default), `video` or `marker`. The regions are isolated index spaces, so an index read against the wrong one names an unrelated track. Ignored beside `trackUuid`, which needs no region. */
+    region?: string;
+    /** Which slot: a 0-based chain position as a decimal string, or the reserved word `instrument` naming a MIDI track's instrument slot. Mutually exclusive with `instance`. The `fx` presentations refuse the keyword — the instrument slot is not a chain insert. */
+    slot?: string;
+    /** Which index space `sourceTrackIndex` counts in: `arrangement` (the default), `video`, `marker` or `chord`. Ignored beside `sourceTrackUuid`. */
+    sourceRegion?: string;
+    /** The track to feed the sidechain from, by its 0-based position in `sourceRegion`. Mutually exclusive with `sourceTrackUuid`. */
+    sourceTrackIndex?: number;
+    /** The track to feed the sidechain from, by UUID. Refused: the plugin's own track, a track that would close a signal loop, and a track that carries no signal (a Marker or Empty track). `audio-plugin sidechain sources` lists which tracks are taken. */
+    sourceTrackUuid?: string;
+    /** 0-based position in `region`. Mutually exclusive with `trackUuid`. */
+    trackIndex?: number;
+    /** Track UUID in braces format. The master is refused: its chain offers no sidechain. */
+    trackUuid?: string;
+}
+
+/** Success payload of `audio-plugin sidechain set`. */
+export interface AudioPluginSidechainSetResult {
+    /** One insert as every chain-shaped read and write reports it — `fx` results and the `audio-plugin slots` listing alike. */
+    insert?: {
+        /** Deprecated FX insert compatibility field. The inverse of `on`. */
+        bypassed: boolean;
+        /** Where a mount left one plugin's editor, as the mount verbs — `fx add`, `fx insert-chain`, `fx apply-chain` — report it per plugin they mounted (ADR 0152 §5). The pair is `audio-plugin editor info`'s `open` / `parked` with the same meanings, read at the moment the mount completes. */
+        editorState?: {
+            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded in the Plugins Rack showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
+            open: boolean;
+            /** True when the mount left the editor PARKED: an external plugin whose track now remembers it open while the caret is on another track, so nothing is on screen for it and `audio-plugin editor open` is what shows it (ADR 0152 §2). Never true for a built-in's inline body — only a window parks. */
+            parked: boolean;
+        };
+        /** Whether the insert participates in the signal path and latency compensation. */
+        enabled: boolean;
+        /** The plugin formats an entry can be in. `native` is ACE's own built-in effect set; which of the others exist depends on the platform (no AU on Windows). An external instrument is always one of the third-party formats. */
+        format?: 'native' | 'vst3' | 'vst2' | 'au';
+        /** True for a loaded third-party plugin — not a built-in, not missing, not a ghost. The `fx` editor pair is not gated on this: a missing plugin reads false here and its window still opens, on the install page. */
+        hasEditor?: boolean;
+        /** Instance id addressing this entry. The project's own: kept across a reorder, save and reopen. */
+        instanceId: string;
+        /** True when the project names a plugin this machine cannot load. The slot is kept so it survives until the plugin is installed; its parameters cannot be read or written. */
+        missing: boolean;
+        /** The name shown for this insert: the user's rename when it has one, otherwise the plugin's own display name. */
+        name: string;
+        /** The insert's On/Off switch. Off passes dry audio with latency compensated. When the insert is disabled, this reports its retained switch state. */
+        on: boolean;
+        /** Name of the last-applied library preset, absent for none. */
+        presetName?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
+        /** 0-based position in the chain. An integer, and deliberately so: the instrument slot is never numbered among these, so a caller walking positions can only ever name a chain insert (ADR 0144 §2). */
+        slot: number;
+        /** Which effect this is, in the `audio-plugin list-available` namespace. */
+        typeId: string;
+        /** Plugin vendor. */
+        vendor?: string;
+    };
+    /** How many inserts the chain holds. Present beside `insert`; absent for the instrument slot, which is not in the chain. */
+    insertCount?: number;
+    /** The instrument slot's row in a `slots` listing: the one slot that is named rather than numbered. Deliberately not an `InsertEntry`, and deliberately without an `instanceId`: the slot is not in the chain — the reserved `slot` keyword is the address instead. */
+    instrument?: {
+        /** Whether the instrument is processing. A disabled instrument stays mounted with its state intact. Absent when nothing is mounted. */
+        enabled?: boolean;
+        /** The plugin formats an entry can be in. `native` is ACE's own built-in effect set; which of the others exist depends on the platform (no AU on Windows). An external instrument is always one of the third-party formats. */
+        format?: 'native' | 'vst3' | 'vst2' | 'au';
+        /** True while the mounted plugin is loaded, so false only while it is missing. The `instrument` editor pair is not gated on this — a missing plugin's window opens on the install page. Absent when nothing is mounted. */
+        hasEditor?: boolean;
+        /** Which MIDI channel the mounted instrument listens on: `1` through `16`, never `all`. Absent when nothing is mounted. */
+        midiChannel?: string;
+        /** True when the project names a plugin this machine cannot load. The slot keeps the reference so it survives until the plugin is installed. Absent when nothing is mounted. */
+        missing?: boolean;
+        /** Whether anything is mounted. False is a real answer this listing exists to give: a MIDI track whose instrument slot is empty, which no chain listing has a row for and no sound-source read states as a slot fact. */
+        mounted: boolean;
+        /** The name shown for the mounted instrument: the user's rename when it has one, otherwise the plugin's own display name. Absent when nothing is mounted. */
+        name?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
+        /** Always the reserved word `instrument` — the spelling the `slot` addressing argument accepts for this row, where an insert's row carries a number. */
+        slot: string;
+        /** Which plugin is mounted, in the `audio-plugin list-available` namespace. Absent when nothing is mounted. */
+        typeId?: string;
+        /** Plugin vendor. Absent when nothing is mounted or the scan reported none. */
+        vendor?: string;
+    };
+    /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
+    rack?: 'pre';
+    /** Which index space `trackIndex` counts in: `arrangement`, `video` or `marker`. Absent for the master alongside `trackIndex`, and present with it everywhere else. */
+    region?: string;
+    /** 0-based position of the addressed track in `region`; absent for the master, which has a position in none. */
+    trackIndex?: number;
+    /** UUID of the addressed track, or `master`. */
+    trackUuid: string;
+}
+
+/** Arguments for `audio-plugin sidechain sources`. */
+export interface AudioPluginSidechainSourcesParams {
+    /** Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address. */
+    instance?: string;
+    /** Which index space `trackIndex` counts in: `arrangement` (the default), `video` or `marker`. The regions are isolated index spaces, so an index read against the wrong one names an unrelated track. Ignored beside `trackUuid`, which needs no region. */
+    region?: string;
+    /** Which slot: a 0-based chain position as a decimal string, or the reserved word `instrument` naming a MIDI track's instrument slot. Mutually exclusive with `instance`. The `fx` presentations refuse the keyword — the instrument slot is not a chain insert. */
+    slot?: string;
+    /** 0-based position in `region`. Mutually exclusive with `trackUuid`. */
+    trackIndex?: number;
+    /** Track UUID in braces format. The master is refused: its chain offers no sidechain. */
+    trackUuid?: string;
+}
+
+/** Success payload of `audio-plugin sidechain sources`. */
+export interface AudioPluginSidechainSourcesResult {
+    /** Which index space `trackIndex` counts in. */
+    region?: string;
+    /** Number of entries in `sources`. */
+    sourceCount: number;
+    /** The tracks, accepted and refused alike. */
+    sources: {
+        /** Whether `audio-plugin sidechain set` would take this track as the source. */
+        accepted: boolean;
+        /** Whether this is the plugin's stored source. */
+        current: boolean;
+        /** The track's name. */
+        name: string;
+        /** Why a plugin's sidechain will not take a track as its source. */
+        refusal?: 'ownTrack' | 'signalLoop';
+        /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+        region?: string;
+        /** 0-based position of the track in `region`. */
+        trackIndex?: number;
+        /** Track UUID in braces format: what `sourceTrackUuid` takes. */
+        trackUuid: string;
+    }[];
+    /** 0-based position of that track in `region`. */
+    trackIndex?: number;
+    /** UUID of the track the plugin sits on. */
+    trackUuid: string;
+}
+
 /** Arguments for `audio-plugin slots`. */
 export interface AudioPluginSlotsParams {
     /** Which master rack a result came from. Present on every master-addressed result and on none of the track ones, so a reader can tell the two apart without inspecting `trackUuid`. Only `pre` occurs — see `Fx.acerpc`. */
@@ -1447,29 +1730,51 @@ export interface AudioPluginSlotsResult {
     insertCount: number;
     /** The chain in signal order, slot 0 first. Empty when `role` filtered the chain out (`instrument`), not only when the chain is empty. */
     inserts: {
-        /** Whether the insert is bypassed. Bypass and enable are separate switches on this surface because they are separate in the mixer. */
+        /** Deprecated FX insert compatibility field. The inverse of `on`. */
         bypassed: boolean;
         /** Where a mount left one plugin's editor, as the mount verbs — `fx add`, `fx insert-chain`, `fx apply-chain` — report it per plugin they mounted (ADR 0152 §5). The pair is `audio-plugin editor info`'s `open` / `parked` with the same meanings, read at the moment the mount completes. */
         editorState?: {
-            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded on the FX panel showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
+            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded in the Plugins Rack showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
             open: boolean;
             /** True when the mount left the editor PARKED: an external plugin whose track now remembers it open while the caret is on another track, so nothing is on screen for it and `audio-plugin editor open` is what shows it (ADR 0152 §2). Never true for a built-in's inline body — only a window parks. */
             parked: boolean;
         };
-        /** Whether the insert is processing. */
+        /** Whether the insert participates in the signal path and latency compensation. */
         enabled: boolean;
         /** The plugin formats an entry can be in. `native` is ACE's own built-in effect set; which of the others exist depends on the platform (no AU on Windows). An external instrument is always one of the third-party formats. */
         format?: 'native' | 'vst3' | 'vst2' | 'au';
         /** True for a loaded third-party plugin — not a built-in, not missing, not a ghost. The `fx` editor pair is not gated on this: a missing plugin reads false here and its window still opens, on the install page. */
         hasEditor?: boolean;
-        /** Instance id addressing this entry. Session-scoped: the backend re-mints it on every re-insert, including project load. */
+        /** Instance id addressing this entry. The project's own: kept across a reorder, save and reopen. */
         instanceId: string;
         /** True when the project names a plugin this machine cannot load. The slot is kept so it survives until the plugin is installed; its parameters cannot be read or written. */
         missing: boolean;
         /** The name shown for this insert: the user's rename when it has one, otherwise the plugin's own display name. */
         name: string;
+        /** The insert's On/Off switch. Off passes dry audio with latency compensated. When the insert is disabled, this reports its retained switch state. */
+        on: boolean;
         /** Name of the last-applied library preset, absent for none. */
         presetName?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
         /** 0-based position in the chain. An integer, and deliberately so: the instrument slot is never numbered among these, so a caller walking positions can only ever name a chain insert (ADR 0144 §2). */
         slot: number;
         /** Which effect this is, in the `audio-plugin list-available` namespace. */
@@ -1477,7 +1782,7 @@ export interface AudioPluginSlotsResult {
         /** Plugin vendor. */
         vendor?: string;
     }[];
-    /** The instrument slot's row in a `slots` listing: the one slot that is named rather than numbered. Deliberately not an `InsertEntry`, and deliberately without an `instanceId`: the slot is not in the chain, and its backend id is session-scoped, re-minted on every re-insert including project load — the reserved `slot` keyword is the address instead. */
+    /** The instrument slot's row in a `slots` listing: the one slot that is named rather than numbered. Deliberately not an `InsertEntry`, and deliberately without an `instanceId`: the slot is not in the chain — the reserved `slot` keyword is the address instead. */
     instrument?: {
         /** Whether the instrument is processing. A disabled instrument stays mounted with its state intact. Absent when nothing is mounted. */
         enabled?: boolean;
@@ -1493,6 +1798,26 @@ export interface AudioPluginSlotsResult {
         mounted: boolean;
         /** The name shown for the mounted instrument: the user's rename when it has one, otherwise the plugin's own display name. Absent when nothing is mounted. */
         name?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
         /** Always the reserved word `instrument` — the spelling the `slot` addressing argument accepts for this row, where an insert's row carries a number. */
         slot: string;
         /** Which plugin is mounted, in the `audio-plugin list-available` namespace. Absent when nothing is mounted. */
@@ -1688,7 +2013,7 @@ export interface AudioPluginOperations {
     scan(params?: AudioPluginScanParams, options?: MutatingCallOptions): Promise<AudioPluginScanResult>;
 
     /**
-     * Set a hosted plugin's enabled state, bypass, or display name.
+     * Set an FX insert's On/Off switch, enable or disable a plugin, or rename it. On/Off requires an enabled FX insert. Use `enabled` for the instrument slot.
      *
      * Requires the `audioplugin.write` capability.
      */
@@ -1709,11 +2034,1335 @@ export interface AudioPluginOperations {
     setState(params: AudioPluginSetStateParams, options?: MutatingCallOptions): Promise<AudioPluginSetStateResult>;
 
     /**
+     * Set a hosted plugin's sidechain: switch it in or out, point it at a track or clear its source, and set its level. One undo step per call.
+     *
+     * Requires the `audioplugin.write` capability.
+     */
+    sidechainSet(params?: AudioPluginSidechainSetParams, options?: MutatingCallOptions): Promise<AudioPluginSidechainSetResult>;
+
+    /**
+     * List the tracks a hosted plugin's sidechain can be fed from, and why each one it would not take is refused — the Plugins Rack's source list, as data.
+     *
+     * Requires the `audioplugin.read` capability.
+     */
+    sidechainSources(params?: AudioPluginSidechainSourcesParams, options?: CallOptions): Promise<AudioPluginSidechainSourcesResult>;
+
+    /**
      * List every place an audio plugin sits on one track: the chain's inserts in order, plus the instrument slot — mounted or empty — where the track has one.
      *
      * Requires the `audioplugin.read` capability.
      */
     slots(params?: AudioPluginSlotsParams, options?: CallOptions): Promise<AudioPluginSlotsResult>;
+}
+
+// --- automation ------------------------------------------------------------
+
+/** Arguments for `automation batch`. */
+export interface AutomationBatchParams {
+    /** Preview all edits without changing playback, model or history. This also previews set-point, remove-point and re-enable, which have no standalone preview. */
+    dryRun?: boolean;
+    /** Changes are planned in order and published together. Place fingerprints on individual edits beside kind. A single batch-wide token is invalid. */
+    edits: {
+        clear?: {
+            /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+            dryRun?: boolean;
+            endSec?: number;
+            endTick?: number;
+            moduleId?: string;
+            /** Opaque parameter key returned by targets or list. */
+            param: string;
+            region?: string;
+            slot?: string;
+            startSec?: number;
+            /** Supply both boundaries as in ReadParams (nonnegative, end after start, ticks win over seconds). */
+            startTick?: number;
+            trackIndex?: number;
+            /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+            trackUuid?: string;
+            /** Clear all points. Otherwise supply both inclusive range boundaries. */
+            wholeLane?: boolean;
+        };
+        copy?: {
+            /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+            dryRun?: boolean;
+            endSec?: number;
+            endTick?: number;
+            moduleId?: string;
+            /** Opaque destination key returned by targets or list. */
+            param: string;
+            posSec?: number;
+            /** Destination start in project time. Required nonnegative project position in ticks or seconds. posTick overrides posSec. */
+            posTick?: number;
+            region?: string;
+            slot?: string;
+            sourceModuleId?: string;
+            /** Opaque source key returned by targets or list. */
+            sourceParam: string;
+            sourceRegion?: string;
+            sourceSlot?: string;
+            sourceTrackIndex?: number;
+            /** Source address as in ReadParams. The source lane must contain points. */
+            sourceTrackUuid?: string;
+            startSec?: number;
+            /** Source span in project time. The receipt returns these boundaries as sourceStartTick and sourceEndTick because startTick and endTick there describe the destination. Supply both boundaries as in ReadParams (nonnegative, end after start, ticks win over seconds). */
+            startTick?: number;
+            trackIndex?: number;
+            /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+            trackUuid?: string;
+        };
+        /** Guard the destination against its pre-batch state. A mismatch fails the whole batch with STALE_WRITE. */
+        fingerprint?: Fingerprint;
+        kind: 'set-point' | 'remove-point' | 'write' | 'ramp' | 'offset' | 'copy' | 'clear' | 're-enable';
+        offset?: {
+            /** Signed delta in Mixer units or normalized plugin travel. */
+            by: number;
+            /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+            dryRun?: boolean;
+            endSec?: number;
+            endTick?: number;
+            /** Defaults to clamp. Use constrain for a uniform delta or error to refuse clipping. */
+            limitPolicy?: 'clamp' | 'constrain' | 'error';
+            moduleId?: string;
+            /** Opaque parameter key returned by targets or list. */
+            param: string;
+            region?: string;
+            slot?: string;
+            startSec?: number;
+            /** Supply both boundaries as in ReadParams (nonnegative, end after start, ticks win over seconds). */
+            startTick?: number;
+            trackIndex?: number;
+            /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+            trackUuid?: string;
+            /** Supply either wholeLane or both range boundaries. */
+            wholeLane?: boolean;
+        };
+        ramp?: {
+            /** Outgoing curvature as in Point.bend. Defaults to zero. */
+            bend?: number;
+            /** Resume the original curve at the end and keep the preceding curve intact. */
+            bounded?: boolean;
+            /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+            dryRun?: boolean;
+            endSec?: number;
+            endTick?: number;
+            /** Destination in lane units, including -70 dB for silence on Mixer Volume. */
+            endValue: number;
+            moduleId?: string;
+            /** Opaque parameter key returned by targets or list. */
+            param: string;
+            region?: string;
+            slot?: string;
+            startSec?: number;
+            /** Supply both boundaries as in ReadParams (nonnegative, end after start, ticks win over seconds). */
+            startTick?: number;
+            /** Omit to start at the curve value or the current control on an empty lane. */
+            startValue?: number;
+            trackIndex?: number;
+            /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+            trackUuid?: string;
+        };
+        reEnable?: {
+            moduleId?: string;
+            /** Opaque parameter key returned by targets or list. */
+            param: string;
+            region?: string;
+            slot?: string;
+            trackIndex?: number;
+            /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+            trackUuid?: string;
+        };
+        removePoint?: {
+            moduleId?: string;
+            /** Opaque parameter key returned by targets or list. */
+            param: string;
+            posSec?: number;
+            /** Required nonnegative project position in ticks or seconds. posTick overrides posSec. */
+            posTick?: number;
+            region?: string;
+            slot?: string;
+            trackIndex?: number;
+            /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+            trackUuid?: string;
+        };
+        setPoint?: {
+            /** Outgoing curvature as in Point.bend. Omit to keep an existing bend or start a new point at zero. */
+            bend?: number;
+            display?: string;
+            moduleId?: string;
+            /** Opaque parameter key returned by targets or list. */
+            param: string;
+            posSec?: number;
+            /** Required nonnegative project position in ticks or seconds. posTick overrides posSec. */
+            posTick?: number;
+            region?: string;
+            slot?: string;
+            trackIndex?: number;
+            /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+            trackUuid?: string;
+            /** Supply either a numeric value or hosted plugin display text. */
+            value?: number;
+        };
+        write?: {
+            /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+            dryRun?: boolean;
+            /** The authored fields of an automation read result. Display labels, slot positions, cached counts and suspension are informational only. For range coverage, use span replacement and keep every point within the original inclusive startTick and endTick boundaries. */
+            from?: {
+                coverage: 'lane' | 'range';
+                endTick?: number;
+                /** Original whole-lane content token checked automatically by write. */
+                fingerprint: Fingerprint;
+                interpolation: 'curve' | 'hold';
+                moduleId: string;
+                paramId: string;
+                points: {
+                    /** Outgoing curvature. Zero is straight. For a nonzero bend, exp(bend) must be finite, positive and distinct from one. */
+                    bend: number;
+                    /** Fractional project tick. */
+                    pos: number;
+                    /** Volume in dB, signed Pan, normalized plugin travel or 0/1 for switches. */
+                    value: number;
+                }[];
+                startTick?: number;
+                trackUuid: string;
+            };
+            /** Omit to preserve interpolation. Changing a populated lane requires replace lane. Curve is unavailable on controls that require hold, including Mute and insert On/Off. */
+            interpolation?: 'curve' | 'hold';
+            moduleId?: string;
+            /** Required with points. Use the opaque key from targets or list. */
+            param?: string;
+            /** Nonempty, finite, nonnegative and nondecreasing positions. At most two points per tick (incoming then outgoing). Respect control bounds and discrete steps. Span requires distinct first and last ticks. Use lane for a single point. */
+            points?: {
+                /** Defaults to zero. Outgoing curvature as in Point.bend. */
+                bend?: number;
+                /** Fractional project tick. */
+                pos: number;
+                /** In the units of Point.value. */
+                value: number;
+            }[];
+            region?: string;
+            /** Default span preserves the surrounding curve. Only lane replaces every point. */
+            replace?: 'span' | 'lane';
+            slot?: string;
+            trackIndex?: number;
+            /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+            trackUuid?: string;
+        };
+    }[];
+}
+
+/** Success payload of `automation batch`. */
+export interface AutomationBatchResult {
+    /** Net effect, even when two edits cancel each other. */
+    changed: boolean;
+    /** One receipt per input edit, in request order. */
+    results: {
+        /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+        affectedCount: number;
+        /** Uniform offset, absent when independent clamping produces different deltas. */
+        appliedDelta?: number;
+        /** Whether this edit changed the working lane. */
+        changed: boolean;
+        /** Number of points individually limited by offset. */
+        clampedCount?: number;
+        /** Scope of a clear or offset. */
+        coverage?: 'lane' | 'range';
+        /** Whether this edit created a previously absent lane. */
+        created: boolean;
+        /** Formatted set-point value or ramp destination. */
+        display?: string;
+        endMusical?: string;
+        endSec?: number;
+        endTick?: number;
+        /** Resulting lane token, predicted for previews and intermediate edits. */
+        fingerprint: Fingerprint;
+        /** Offset policy actually used. */
+        limitPolicy?: 'clamp' | 'constrain' | 'error';
+        moduleId: string;
+        nativeUnit: 'tick';
+        paramId: string;
+        /** Total points remaining on the lane. */
+        pointCount: number;
+        posMusical?: string;
+        posSec?: number;
+        /** Position of set-point or remove-point in ticks, seconds and musical time. */
+        posTick?: number;
+        region?: string;
+        /** Replacement mode used by write. */
+        replace?: 'span' | 'lane';
+        /** True when set-point targeted an existing point. */
+        replaced?: boolean;
+        /** Offset requested in Automation units. */
+        requestedDelta?: number;
+        slot?: string;
+        /** Re-enabled Mute automation can still be held temporarily by Solo. */
+        soloHeld?: boolean;
+        sourceEndSec?: number;
+        sourceEndTick?: number;
+        sourceModuleId?: string;
+        sourceParamId?: string;
+        sourceRegion?: string;
+        sourceSlot?: string;
+        sourceStartSec?: number;
+        /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+        sourceStartTick?: number;
+        sourceTrackIndex?: number;
+        /** Copy only. The source fields describe the resolved source lane and span. */
+        sourceTrackUuid?: string;
+        startMusical?: string;
+        startSec?: number;
+        /** Destination span of a range clear or offset, ramp, write or copy. */
+        startTick?: number;
+        suspended: boolean;
+        trackIndex?: number;
+        trackUuid: string;
+        /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+        unit: string;
+        /** Resolved set-point value or ramp destination in Automation units. */
+        value?: number;
+    }[];
+}
+
+/** Arguments for `automation clear`. */
+export interface AutomationClearParams {
+    /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+    dryRun?: boolean;
+    endSec?: number;
+    endTick?: number;
+    moduleId?: string;
+    /** Opaque parameter key returned by targets or list. */
+    param: string;
+    region?: string;
+    slot?: string;
+    startSec?: number;
+    /** Supply both boundaries as in ReadParams (nonnegative, end after start, ticks win over seconds). */
+    startTick?: number;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+    /** Clear all points. Otherwise supply both inclusive range boundaries. */
+    wholeLane?: boolean;
+}
+
+/** Success payload of `automation clear`. */
+export interface AutomationClearResult {
+    /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+    affectedCount: number;
+    /** Uniform offset, absent when independent clamping produces different deltas. */
+    appliedDelta?: number;
+    /** Whether this edit changed the working lane. */
+    changed: boolean;
+    /** Number of points individually limited by offset. */
+    clampedCount?: number;
+    /** Scope of a clear or offset. */
+    coverage?: 'lane' | 'range';
+    /** Whether this edit created a previously absent lane. */
+    created: boolean;
+    /** Formatted set-point value or ramp destination. */
+    display?: string;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Resulting lane token, predicted for previews and intermediate edits. */
+    fingerprint: Fingerprint;
+    /** Offset policy actually used. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Total points remaining on the lane. */
+    pointCount: number;
+    posMusical?: string;
+    posSec?: number;
+    /** Position of set-point or remove-point in ticks, seconds and musical time. */
+    posTick?: number;
+    region?: string;
+    /** Replacement mode used by write. */
+    replace?: 'span' | 'lane';
+    /** True when set-point targeted an existing point. */
+    replaced?: boolean;
+    /** Offset requested in Automation units. */
+    requestedDelta?: number;
+    slot?: string;
+    /** Re-enabled Mute automation can still be held temporarily by Solo. */
+    soloHeld?: boolean;
+    sourceEndSec?: number;
+    sourceEndTick?: number;
+    sourceModuleId?: string;
+    sourceParamId?: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceStartSec?: number;
+    /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+    sourceStartTick?: number;
+    sourceTrackIndex?: number;
+    /** Copy only. The source fields describe the resolved source lane and span. */
+    sourceTrackUuid?: string;
+    startMusical?: string;
+    startSec?: number;
+    /** Destination span of a range clear or offset, ramp, write or copy. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Resolved set-point value or ramp destination in Automation units. */
+    value?: number;
+}
+
+/** Arguments for `automation copy`. */
+export interface AutomationCopyParams {
+    /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+    dryRun?: boolean;
+    endSec?: number;
+    endTick?: number;
+    moduleId?: string;
+    /** Opaque destination key returned by targets or list. */
+    param: string;
+    posSec?: number;
+    /** Destination start in project time. Required nonnegative project position in ticks or seconds. posTick overrides posSec. */
+    posTick?: number;
+    region?: string;
+    slot?: string;
+    sourceModuleId?: string;
+    /** Opaque source key returned by targets or list. */
+    sourceParam: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceTrackIndex?: number;
+    /** Source address as in ReadParams. The source lane must contain points. */
+    sourceTrackUuid?: string;
+    startSec?: number;
+    /** Source span in project time. The receipt returns these boundaries as sourceStartTick and sourceEndTick because startTick and endTick there describe the destination. Supply both boundaries as in ReadParams (nonnegative, end after start, ticks win over seconds). */
+    startTick?: number;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation copy`. */
+export interface AutomationCopyResult {
+    /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+    affectedCount: number;
+    /** Uniform offset, absent when independent clamping produces different deltas. */
+    appliedDelta?: number;
+    /** Whether this edit changed the working lane. */
+    changed: boolean;
+    /** Number of points individually limited by offset. */
+    clampedCount?: number;
+    /** Scope of a clear or offset. */
+    coverage?: 'lane' | 'range';
+    /** Whether this edit created a previously absent lane. */
+    created: boolean;
+    /** Formatted set-point value or ramp destination. */
+    display?: string;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Resulting lane token, predicted for previews and intermediate edits. */
+    fingerprint: Fingerprint;
+    /** Offset policy actually used. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Total points remaining on the lane. */
+    pointCount: number;
+    posMusical?: string;
+    posSec?: number;
+    /** Position of set-point or remove-point in ticks, seconds and musical time. */
+    posTick?: number;
+    region?: string;
+    /** Replacement mode used by write. */
+    replace?: 'span' | 'lane';
+    /** True when set-point targeted an existing point. */
+    replaced?: boolean;
+    /** Offset requested in Automation units. */
+    requestedDelta?: number;
+    slot?: string;
+    /** Re-enabled Mute automation can still be held temporarily by Solo. */
+    soloHeld?: boolean;
+    sourceEndSec?: number;
+    sourceEndTick?: number;
+    sourceModuleId?: string;
+    sourceParamId?: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceStartSec?: number;
+    /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+    sourceStartTick?: number;
+    sourceTrackIndex?: number;
+    /** Copy only. The source fields describe the resolved source lane and span. */
+    sourceTrackUuid?: string;
+    startMusical?: string;
+    startSec?: number;
+    /** Destination span of a range clear or offset, ramp, write or copy. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Resolved set-point value or ramp destination in Automation units. */
+    value?: number;
+}
+
+/** Arguments for `automation list`. */
+export interface AutomationListParams {
+    /** Index space for trackIndex (default arrangement). Ignored with trackUuid. */
+    region?: string;
+    /** Zero-based Track index in region. */
+    trackIndex?: number;
+    /** Track UUID in braces or master. Supply at most one Track address. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation list`. */
+export interface AutomationListResult {
+    laneCount: number;
+    lanes: {
+        available: boolean;
+        endSec?: number;
+        endTick?: number;
+        /** mixer or persistent document plugin UUID. */
+        moduleId: string;
+        moduleName: string;
+        name: string;
+        nativeUnit: 'tick';
+        /** Opaque key within this module. */
+        paramId: string;
+        pointCount: number;
+        region?: string;
+        /** Current insert position or instrument. */
+        slot?: string;
+        /** Solo temporarily holds an enabled Mute lane with points. */
+        soloHeld: boolean;
+        startSec?: number;
+        startTick?: number;
+        suspended: boolean;
+        trackIndex?: number;
+        trackName: string;
+        /** Persistent Track UUID or master. The Master has no index or region. */
+        trackUuid: string;
+    }[];
+}
+
+/** Arguments for `automation offset`. */
+export interface AutomationOffsetParams {
+    /** Signed delta in Mixer units or normalized plugin travel. */
+    by: number;
+    /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+    dryRun?: boolean;
+    endSec?: number;
+    endTick?: number;
+    /** Defaults to clamp. Use constrain for a uniform delta or error to refuse clipping. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId?: string;
+    /** Opaque parameter key returned by targets or list. */
+    param: string;
+    region?: string;
+    slot?: string;
+    startSec?: number;
+    /** Supply both boundaries as in ReadParams (nonnegative, end after start, ticks win over seconds). */
+    startTick?: number;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+    /** Supply either wholeLane or both range boundaries. */
+    wholeLane?: boolean;
+}
+
+/** Success payload of `automation offset`. */
+export interface AutomationOffsetResult {
+    /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+    affectedCount: number;
+    /** Uniform offset, absent when independent clamping produces different deltas. */
+    appliedDelta?: number;
+    /** Whether this edit changed the working lane. */
+    changed: boolean;
+    /** Number of points individually limited by offset. */
+    clampedCount?: number;
+    /** Scope of a clear or offset. */
+    coverage?: 'lane' | 'range';
+    /** Whether this edit created a previously absent lane. */
+    created: boolean;
+    /** Formatted set-point value or ramp destination. */
+    display?: string;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Resulting lane token, predicted for previews and intermediate edits. */
+    fingerprint: Fingerprint;
+    /** Offset policy actually used. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Total points remaining on the lane. */
+    pointCount: number;
+    posMusical?: string;
+    posSec?: number;
+    /** Position of set-point or remove-point in ticks, seconds and musical time. */
+    posTick?: number;
+    region?: string;
+    /** Replacement mode used by write. */
+    replace?: 'span' | 'lane';
+    /** True when set-point targeted an existing point. */
+    replaced?: boolean;
+    /** Offset requested in Automation units. */
+    requestedDelta?: number;
+    slot?: string;
+    /** Re-enabled Mute automation can still be held temporarily by Solo. */
+    soloHeld?: boolean;
+    sourceEndSec?: number;
+    sourceEndTick?: number;
+    sourceModuleId?: string;
+    sourceParamId?: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceStartSec?: number;
+    /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+    sourceStartTick?: number;
+    sourceTrackIndex?: number;
+    /** Copy only. The source fields describe the resolved source lane and span. */
+    sourceTrackUuid?: string;
+    startMusical?: string;
+    startSec?: number;
+    /** Destination span of a range clear or offset, ramp, write or copy. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Resolved set-point value or ramp destination in Automation units. */
+    value?: number;
+}
+
+/** Arguments for `automation ramp`. */
+export interface AutomationRampParams {
+    /** Outgoing curvature as in Point.bend. Defaults to zero. */
+    bend?: number;
+    /** Resume the original curve at the end and keep the preceding curve intact. */
+    bounded?: boolean;
+    /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+    dryRun?: boolean;
+    endSec?: number;
+    endTick?: number;
+    /** Destination in lane units, including -70 dB for silence on Mixer Volume. */
+    endValue: number;
+    moduleId?: string;
+    /** Opaque parameter key returned by targets or list. */
+    param: string;
+    region?: string;
+    slot?: string;
+    startSec?: number;
+    /** Supply both boundaries as in ReadParams (nonnegative, end after start, ticks win over seconds). */
+    startTick?: number;
+    /** Omit to start at the curve value or the current control on an empty lane. */
+    startValue?: number;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation ramp`. */
+export interface AutomationRampResult {
+    /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+    affectedCount: number;
+    /** Uniform offset, absent when independent clamping produces different deltas. */
+    appliedDelta?: number;
+    /** Whether this edit changed the working lane. */
+    changed: boolean;
+    /** Number of points individually limited by offset. */
+    clampedCount?: number;
+    /** Scope of a clear or offset. */
+    coverage?: 'lane' | 'range';
+    /** Whether this edit created a previously absent lane. */
+    created: boolean;
+    /** Formatted set-point value or ramp destination. */
+    display?: string;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Resulting lane token, predicted for previews and intermediate edits. */
+    fingerprint: Fingerprint;
+    /** Offset policy actually used. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Total points remaining on the lane. */
+    pointCount: number;
+    posMusical?: string;
+    posSec?: number;
+    /** Position of set-point or remove-point in ticks, seconds and musical time. */
+    posTick?: number;
+    region?: string;
+    /** Replacement mode used by write. */
+    replace?: 'span' | 'lane';
+    /** True when set-point targeted an existing point. */
+    replaced?: boolean;
+    /** Offset requested in Automation units. */
+    requestedDelta?: number;
+    slot?: string;
+    /** Re-enabled Mute automation can still be held temporarily by Solo. */
+    soloHeld?: boolean;
+    sourceEndSec?: number;
+    sourceEndTick?: number;
+    sourceModuleId?: string;
+    sourceParamId?: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceStartSec?: number;
+    /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+    sourceStartTick?: number;
+    sourceTrackIndex?: number;
+    /** Copy only. The source fields describe the resolved source lane and span. */
+    sourceTrackUuid?: string;
+    startMusical?: string;
+    startSec?: number;
+    /** Destination span of a range clear or offset, ramp, write or copy. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Resolved set-point value or ramp destination in Automation units. */
+    value?: number;
+}
+
+/** Arguments for `automation re-enable`. */
+export interface AutomationReEnableParams {
+    moduleId?: string;
+    /** Opaque parameter key returned by targets or list. */
+    param: string;
+    region?: string;
+    slot?: string;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation re-enable`. */
+export interface AutomationReEnableResult {
+    /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+    affectedCount: number;
+    /** Uniform offset, absent when independent clamping produces different deltas. */
+    appliedDelta?: number;
+    /** Whether this edit changed the working lane. */
+    changed: boolean;
+    /** Number of points individually limited by offset. */
+    clampedCount?: number;
+    /** Scope of a clear or offset. */
+    coverage?: 'lane' | 'range';
+    /** Whether this edit created a previously absent lane. */
+    created: boolean;
+    /** Formatted set-point value or ramp destination. */
+    display?: string;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Resulting lane token, predicted for previews and intermediate edits. */
+    fingerprint: Fingerprint;
+    /** Offset policy actually used. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Total points remaining on the lane. */
+    pointCount: number;
+    posMusical?: string;
+    posSec?: number;
+    /** Position of set-point or remove-point in ticks, seconds and musical time. */
+    posTick?: number;
+    region?: string;
+    /** Replacement mode used by write. */
+    replace?: 'span' | 'lane';
+    /** True when set-point targeted an existing point. */
+    replaced?: boolean;
+    /** Offset requested in Automation units. */
+    requestedDelta?: number;
+    slot?: string;
+    /** Re-enabled Mute automation can still be held temporarily by Solo. */
+    soloHeld?: boolean;
+    sourceEndSec?: number;
+    sourceEndTick?: number;
+    sourceModuleId?: string;
+    sourceParamId?: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceStartSec?: number;
+    /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+    sourceStartTick?: number;
+    sourceTrackIndex?: number;
+    /** Copy only. The source fields describe the resolved source lane and span. */
+    sourceTrackUuid?: string;
+    startMusical?: string;
+    startSec?: number;
+    /** Destination span of a range clear or offset, ramp, write or copy. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Resolved set-point value or ramp destination in Automation units. */
+    value?: number;
+}
+
+/** Arguments for `automation read`. */
+export interface AutomationReadParams {
+    endSec?: number;
+    endTick?: number;
+    /** Mixer (mixer) or persistent plugin UUID. Excludes slot. */
+    moduleId?: string;
+    /** Opaque parameter key returned by targets or list. */
+    param: string;
+    /** Defaults to arrangement. Ignored with trackUuid. */
+    region?: string;
+    /** Zero-based insert index or instrument. Omit both slot and moduleId for the Mixer. */
+    slot?: string;
+    startSec?: number;
+    /** Omit all boundaries for the whole lane. Otherwise supply both inclusive ends with end greater than start. Use nonnegative project ticks or seconds. Ticks take precedence over seconds at each boundary. */
+    startTick?: number;
+    /** Zero-based index in region. */
+    trackIndex?: number;
+    /** Braced UUID or master. Supply exactly one of trackUuid and trackIndex. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation read`. */
+export interface AutomationReadResult {
+    available: boolean;
+    coverage: 'lane' | 'range';
+    /** True only when the whole lane has no authored points. */
+    empty: boolean;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Whole-lane content token. Pass as the reserved fingerprint argument on an edit to fail with STALE_WRITE if the lane changes. */
+    fingerprint: Fingerprint;
+    hasLane: boolean;
+    /** Effective interpolation, including controls that require hold. */
+    interpolation: 'curve' | 'hold';
+    moduleId: string;
+    moduleName: string;
+    name: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Count of returned points. */
+    pointCount: number;
+    /** Authored points in ascending tick order, incoming before outgoing at a step. A range can return no points while the lane itself is nonempty. */
+    points: {
+        /** Outgoing curvature. Zero is straight. For a nonzero bend, exp(bend) must be finite, positive and distinct from one. */
+        bend: number;
+        /** Fractional project tick. */
+        pos: number;
+        /** Volume in dB, signed Pan, normalized plugin travel or 0/1 for switches. */
+        value: number;
+    }[];
+    region?: string;
+    slot?: string;
+    soloHeld: boolean;
+    startMusical?: string;
+    startSec?: number;
+    /** The authored extent for lane coverage (absent when empty), or the requested inclusive boundaries for range coverage, even if no points fall inside. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackName: string;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+}
+
+/** Arguments for `automation remove-point`. */
+export interface AutomationRemovePointParams {
+    moduleId?: string;
+    /** Opaque parameter key returned by targets or list. */
+    param: string;
+    posSec?: number;
+    /** Required nonnegative project position in ticks or seconds. posTick overrides posSec. */
+    posTick?: number;
+    region?: string;
+    slot?: string;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation remove-point`. */
+export interface AutomationRemovePointResult {
+    /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+    affectedCount: number;
+    /** Uniform offset, absent when independent clamping produces different deltas. */
+    appliedDelta?: number;
+    /** Whether this edit changed the working lane. */
+    changed: boolean;
+    /** Number of points individually limited by offset. */
+    clampedCount?: number;
+    /** Scope of a clear or offset. */
+    coverage?: 'lane' | 'range';
+    /** Whether this edit created a previously absent lane. */
+    created: boolean;
+    /** Formatted set-point value or ramp destination. */
+    display?: string;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Resulting lane token, predicted for previews and intermediate edits. */
+    fingerprint: Fingerprint;
+    /** Offset policy actually used. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Total points remaining on the lane. */
+    pointCount: number;
+    posMusical?: string;
+    posSec?: number;
+    /** Position of set-point or remove-point in ticks, seconds and musical time. */
+    posTick?: number;
+    region?: string;
+    /** Replacement mode used by write. */
+    replace?: 'span' | 'lane';
+    /** True when set-point targeted an existing point. */
+    replaced?: boolean;
+    /** Offset requested in Automation units. */
+    requestedDelta?: number;
+    slot?: string;
+    /** Re-enabled Mute automation can still be held temporarily by Solo. */
+    soloHeld?: boolean;
+    sourceEndSec?: number;
+    sourceEndTick?: number;
+    sourceModuleId?: string;
+    sourceParamId?: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceStartSec?: number;
+    /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+    sourceStartTick?: number;
+    sourceTrackIndex?: number;
+    /** Copy only. The source fields describe the resolved source lane and span. */
+    sourceTrackUuid?: string;
+    startMusical?: string;
+    startSec?: number;
+    /** Destination span of a range clear or offset, ramp, write or copy. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Resolved set-point value or ramp destination in Automation units. */
+    value?: number;
+}
+
+/** Arguments for `automation set-point`. */
+export interface AutomationSetPointParams {
+    /** Outgoing curvature as in Point.bend. Omit to keep an existing bend or start a new point at zero. */
+    bend?: number;
+    display?: string;
+    moduleId?: string;
+    /** Opaque parameter key returned by targets or list. */
+    param: string;
+    posSec?: number;
+    /** Required nonnegative project position in ticks or seconds. posTick overrides posSec. */
+    posTick?: number;
+    region?: string;
+    slot?: string;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+    /** Supply either a numeric value or hosted plugin display text. */
+    value?: number;
+}
+
+/** Success payload of `automation set-point`. */
+export interface AutomationSetPointResult {
+    /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+    affectedCount: number;
+    /** Uniform offset, absent when independent clamping produces different deltas. */
+    appliedDelta?: number;
+    /** Whether this edit changed the working lane. */
+    changed: boolean;
+    /** Number of points individually limited by offset. */
+    clampedCount?: number;
+    /** Scope of a clear or offset. */
+    coverage?: 'lane' | 'range';
+    /** Whether this edit created a previously absent lane. */
+    created: boolean;
+    /** Formatted set-point value or ramp destination. */
+    display?: string;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Resulting lane token, predicted for previews and intermediate edits. */
+    fingerprint: Fingerprint;
+    /** Offset policy actually used. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Total points remaining on the lane. */
+    pointCount: number;
+    posMusical?: string;
+    posSec?: number;
+    /** Position of set-point or remove-point in ticks, seconds and musical time. */
+    posTick?: number;
+    region?: string;
+    /** Replacement mode used by write. */
+    replace?: 'span' | 'lane';
+    /** True when set-point targeted an existing point. */
+    replaced?: boolean;
+    /** Offset requested in Automation units. */
+    requestedDelta?: number;
+    slot?: string;
+    /** Re-enabled Mute automation can still be held temporarily by Solo. */
+    soloHeld?: boolean;
+    sourceEndSec?: number;
+    sourceEndTick?: number;
+    sourceModuleId?: string;
+    sourceParamId?: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceStartSec?: number;
+    /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+    sourceStartTick?: number;
+    sourceTrackIndex?: number;
+    /** Copy only. The source fields describe the resolved source lane and span. */
+    sourceTrackUuid?: string;
+    startMusical?: string;
+    startSec?: number;
+    /** Destination span of a range clear or offset, ramp, write or copy. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Resolved set-point value or ramp destination in Automation units. */
+    value?: number;
+}
+
+/** Arguments for `automation targets`. */
+export interface AutomationTargetsParams {
+    /** Case-insensitive glob over the whole name or parameter key. */
+    filter?: string;
+    /** Limit to mixer or a persistent plugin UUID. Excludes slot. */
+    moduleId?: string;
+    /** Interpret filter as an unanchored regular expression. */
+    regex?: boolean;
+    /** Index space for trackIndex (default arrangement). Ignored with trackUuid. */
+    region?: string;
+    /** Limit to an insert index or instrument. Excludes moduleId. */
+    slot?: string;
+    /** Zero-based Track index in region. */
+    trackIndex?: number;
+    /** Track UUID in braces or master. Supply exactly one of trackUuid and trackIndex. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation targets`. */
+export interface AutomationTargetsResult {
+    /** Number returned after filtering. */
+    matchedCount: number;
+    targets: {
+        choices?: string[];
+        /** Formatted readout. Switches, insert On/Off included, read 1 as On. */
+        display: string;
+        /** True even for a stored lane with no points. */
+        hasLane: boolean;
+        kind: 'continuous' | 'stepped' | 'boolean' | 'choice';
+        max?: number;
+        min?: number;
+        /** mixer or persistent document plugin UUID. */
+        moduleId: string;
+        moduleName: string;
+        name: string;
+        /** Opaque key within this module. */
+        paramId: string;
+        pointCount: number;
+        region?: string;
+        /** Current insert position or instrument. */
+        slot?: string;
+        /** Solo temporarily holds an enabled Mute lane with points. */
+        soloHeld: boolean;
+        stepCount?: number;
+        suspended: boolean;
+        trackIndex?: number;
+        trackName: string;
+        /** Persistent Track UUID or master. The Master has no index or region. */
+        trackUuid: string;
+        /** Unit of the displayed setting. Plugin bounds describe normalized travel. */
+        unit?: string;
+        /** Current control value in Mixer units or normalized plugin travel. */
+        value: number;
+    }[];
+    /** Controls in the addressed modules before filtering. */
+    totalCount: number;
+}
+
+/** Arguments for `automation value`. */
+export interface AutomationValueParams {
+    moduleId?: string;
+    /** Opaque parameter key returned by targets or list. */
+    param: string;
+    posSec?: number;
+    /** Required nonnegative project position in ticks or seconds. posTick overrides posSec. */
+    posTick?: number;
+    region?: string;
+    slot?: string;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation value`. */
+export interface AutomationValueResult {
+    available: boolean;
+    /** Formatted live control value when available. */
+    currentDisplay?: string;
+    /** Live control value when available. It can differ from the suspended curve. */
+    currentValue?: number;
+    /** True only when the whole lane has no authored points. */
+    empty: boolean;
+    /** Whole-lane content token. Pass as the reserved fingerprint argument on an edit to fail with STALE_WRITE if the lane changes. */
+    fingerprint: Fingerprint;
+    hasLane: boolean;
+    /** Effective interpolation, including controls that require hold. */
+    interpolation: 'curve' | 'hold';
+    moduleId: string;
+    moduleName: string;
+    name: string;
+    nativeUnit: 'tick';
+    /** Source of value on this lane. */
+    origin: 'curve' | 'control';
+    paramId: string;
+    posMusical?: string;
+    posSec: number;
+    posTick: number;
+    region?: string;
+    slot?: string;
+    soloHeld: boolean;
+    suspended: boolean;
+    trackIndex?: number;
+    trackName: string;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Evaluated value at posTick in Automation units. */
+    value: number;
+}
+
+/** Arguments for `automation write`. */
+export interface AutomationWriteParams {
+    /** Preview without changing playback, model or history. In a batch omit this field and use BatchParams.dryRun. */
+    dryRun?: boolean;
+    /** The authored fields of an automation read result. Display labels, slot positions, cached counts and suspension are informational only. For range coverage, use span replacement and keep every point within the original inclusive startTick and endTick boundaries. */
+    from?: {
+        coverage: 'lane' | 'range';
+        endTick?: number;
+        /** Original whole-lane content token checked automatically by write. */
+        fingerprint: Fingerprint;
+        interpolation: 'curve' | 'hold';
+        moduleId: string;
+        paramId: string;
+        points: {
+            /** Outgoing curvature. Zero is straight. For a nonzero bend, exp(bend) must be finite, positive and distinct from one. */
+            bend: number;
+            /** Fractional project tick. */
+            pos: number;
+            /** Volume in dB, signed Pan, normalized plugin travel or 0/1 for switches. */
+            value: number;
+        }[];
+        startTick?: number;
+        trackUuid: string;
+    };
+    /** Omit to preserve interpolation. Changing a populated lane requires replace lane. Curve is unavailable on controls that require hold, including Mute and insert On/Off. */
+    interpolation?: 'curve' | 'hold';
+    moduleId?: string;
+    /** Required with points. Use the opaque key from targets or list. */
+    param?: string;
+    /** Nonempty, finite, nonnegative and nondecreasing positions. At most two points per tick (incoming then outgoing). Respect control bounds and discrete steps. Span requires distinct first and last ticks. Use lane for a single point. */
+    points?: {
+        /** Defaults to zero. Outgoing curvature as in Point.bend. */
+        bend?: number;
+        /** Fractional project tick. */
+        pos: number;
+        /** In the units of Point.value. */
+        value: number;
+    }[];
+    region?: string;
+    /** Default span preserves the surrounding curve. Only lane replaces every point. */
+    replace?: 'span' | 'lane';
+    slot?: string;
+    trackIndex?: number;
+    /** Track and module address as in ReadParams. Omit both moduleId and slot for the Mixer. */
+    trackUuid?: string;
+}
+
+/** Success payload of `automation write`. */
+export interface AutomationWriteResult {
+    /** Zero on no change. Otherwise clear and remove-point count removed points, offset counts shifted points, write counts supplied points and copy counts copied points. Ramp counts two anchors. Set-point and re-enable count one. */
+    affectedCount: number;
+    /** Uniform offset, absent when independent clamping produces different deltas. */
+    appliedDelta?: number;
+    /** Whether this edit changed the working lane. */
+    changed: boolean;
+    /** Number of points individually limited by offset. */
+    clampedCount?: number;
+    /** Scope of a clear or offset. */
+    coverage?: 'lane' | 'range';
+    /** Whether this edit created a previously absent lane. */
+    created: boolean;
+    /** Formatted set-point value or ramp destination. */
+    display?: string;
+    endMusical?: string;
+    endSec?: number;
+    endTick?: number;
+    /** Resulting lane token, predicted for previews and intermediate edits. */
+    fingerprint: Fingerprint;
+    /** Offset policy actually used. */
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    moduleId: string;
+    nativeUnit: 'tick';
+    paramId: string;
+    /** Total points remaining on the lane. */
+    pointCount: number;
+    posMusical?: string;
+    posSec?: number;
+    /** Position of set-point or remove-point in ticks, seconds and musical time. */
+    posTick?: number;
+    region?: string;
+    /** Replacement mode used by write. */
+    replace?: 'span' | 'lane';
+    /** True when set-point targeted an existing point. */
+    replaced?: boolean;
+    /** Offset requested in Automation units. */
+    requestedDelta?: number;
+    slot?: string;
+    /** Re-enabled Mute automation can still be held temporarily by Solo. */
+    soloHeld?: boolean;
+    sourceEndSec?: number;
+    sourceEndTick?: number;
+    sourceModuleId?: string;
+    sourceParamId?: string;
+    sourceRegion?: string;
+    sourceSlot?: string;
+    sourceStartSec?: number;
+    /** Source bounds in ticks and seconds. Musical labels describe the destination. */
+    sourceStartTick?: number;
+    sourceTrackIndex?: number;
+    /** Copy only. The source fields describe the resolved source lane and span. */
+    sourceTrackUuid?: string;
+    startMusical?: string;
+    startSec?: number;
+    /** Destination span of a range clear or offset, ramp, write or copy. */
+    startTick?: number;
+    suspended: boolean;
+    trackIndex?: number;
+    trackUuid: string;
+    /** Automation units: dB for Volume, pan for signed Pan, switch for 0/1 or normalized for plugin travel. */
+    unit: string;
+    /** Resolved set-point value or ramp destination in Automation units. */
+    value?: number;
+}
+
+/** The `automation` operations, mirroring the canonical operation tree 1:1. */
+export interface AutomationOperations {
+    /**
+     * Preview or commit an ordered set of Automation edits as one undo step.
+     *
+     * Requires the `automation.write` capability.
+     */
+    batch(params: AutomationBatchParams, options?: MutatingCallOptions): Promise<AutomationBatchResult>;
+
+    /**
+     * Remove points inside an inclusive range or explicitly clear a whole lane.
+     *
+     * Requires the `automation.write` capability.
+     */
+    clear(params: AutomationClearParams, options?: PreconditionCallOptions): Promise<AutomationClearResult>;
+
+    /**
+     * Copy within one lane or between two continuous controls or two switches. Continuous values use normalized travel including the Volume taper. Switches keep each point's state. Multi-state choices cannot cross lanes.
+     *
+     * Requires the `automation.write` capability.
+     */
+    copy(params: AutomationCopyParams, options?: PreconditionCallOptions): Promise<AutomationCopyResult>;
+
+    /**
+     * Inventory authored Automation lanes, including unavailable targets.
+     *
+     * Requires the `automation.read` capability.
+     */
+    list(params?: AutomationListParams, options?: CallOptions): Promise<AutomationListResult>;
+
+    /**
+     * Adjust a continuous Automation lane without moving silent Volume points.
+     *
+     * Requires the `automation.write` capability.
+     */
+    offset(params: AutomationOffsetParams, options?: PreconditionCallOptions): Promise<AutomationOffsetResult>;
+
+    /**
+     * Draw a straight or bent transition on a continuous control.
+     *
+     * Requires the `automation.write` capability.
+     */
+    ramp(params: AutomationRampParams, options?: PreconditionCallOptions): Promise<AutomationRampResult>;
+
+    /**
+     * Resume one suspended lane without changing any other target.
+     *
+     * Requires the `automation.write` capability.
+     */
+    reEnable(params: AutomationReEnableParams, options?: PreconditionCallOptions): Promise<AutomationReEnableResult>;
+
+    /**
+     * Read exact authored points on a lane or within an inclusive range.
+     *
+     * Requires the `automation.read` capability.
+     */
+    read(params: AutomationReadParams, options?: CallOptions): Promise<AutomationReadResult>;
+
+    /**
+     * Remove all points at one position, including both sides of a step.
+     *
+     * Requires the `automation.write` capability.
+     */
+    removePoint(params: AutomationRemovePointParams, options?: PreconditionCallOptions): Promise<AutomationRemovePointResult>;
+
+    /**
+     * Set the outgoing value at a project tick or add a new Automation point.
+     *
+     * Requires the `automation.write` capability.
+     */
+    setPoint(params: AutomationSetPointParams, options?: PreconditionCallOptions): Promise<AutomationSetPointResult>;
+
+    /**
+     * Discover automatable Mixer and plugin controls on one Track or the Master.
+     *
+     * Requires the `automation.read` capability.
+     */
+    targets(params?: AutomationTargetsParams, options?: CallOptions): Promise<AutomationTargetsResult>;
+
+    /**
+     * Evaluate a curve without moving the playhead.
+     *
+     * Requires the `automation.read` capability.
+     */
+    value(params: AutomationValueParams, options?: CallOptions): Promise<AutomationValueResult>;
+
+    /**
+     * Replace an Automation span or explicitly replace a whole curve.
+     *
+     * Requires the `automation.write` capability.
+     */
+    write(params?: AutomationWriteParams, options?: PreconditionCallOptions): Promise<AutomationWriteResult>;
 }
 
 // --- blend -----------------------------------------------------------------
@@ -1728,7 +3377,7 @@ export interface BlendAddParams {
     link?: boolean;
     /** Which index space `trackIndex` counts in. Only `arrangement` can hold a track carrying a voice mix, so that is the default and the sole accepted value; naming another is refused rather than resolved against the arrangement, which would edit an unrelated track (ADR 0129 §2). */
     region?: string;
-    /** **Required.** Which voice seed to add, by seed name or ref. Use `voice seeds --model \<name\>` to see what the blend's model allows. */
+    /** **Required.** Which voice seed to add, by seed name or ref. A blend takes what the app's Voice seeds list offers: a seed of its model that the list shows, can be blended, does not come from a community voice, that you own, and that is not in the recipe yet; anything else is refused. `voice seeds --model \<name\>` lists them, community seeds aside. */
     seed: string;
     /** Style weight for the new seed, 0 to 1. Defaults to 0.2. An error on a timbre-only model, which has no Style axis. */
     style?: number;
@@ -1762,7 +3411,7 @@ export interface BlendAddResult {
     region?: string;
     /** How far a track's voice mix has travelled from the stock voice it was mounted as. This is what Studio captions a Sing track with — the singer's own name, the literal "Unsaved VoiceMix", or a saved blend's name — and what tells a caller whether there is a recipe worth saving. Declared here rather than in one group because `sound-source get`, `choir get` and `track get` all describe the same track's mix. Three groups spelling one roster themselves is three rosters that can drift. There is no value for "the project could not say". A mix whose state is unreadable reports the field absent, the way a track with no position omits its index rather than sending a sentinel a caller would read as a position (ADR 0129 §6). */
     saveState?: 'unmixed' | 'unsaved' | 'saved' | 'changed';
-    /** How many seeds the recipe holds. On a track this is never zero: every voice is a recipe of seeds, and an ordinary one is a recipe of exactly one — so a stock voice already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. */
+    /** How many seeds the recipe holds. A stock voice is a recipe of exactly one, so it already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. It can be zero: `blend remove` may take the last seed out, as the Sound source panel's Delete may. */
     seedCount: number;
     /** The recipe, in order. */
     seeds: {
@@ -1827,7 +3476,7 @@ export interface BlendCreateResult {
     region?: string;
     /** How far a track's voice mix has travelled from the stock voice it was mounted as. This is what Studio captions a Sing track with — the singer's own name, the literal "Unsaved VoiceMix", or a saved blend's name — and what tells a caller whether there is a recipe worth saving. Declared here rather than in one group because `sound-source get`, `choir get` and `track get` all describe the same track's mix. Three groups spelling one roster themselves is three rosters that can drift. There is no value for "the project could not say". A mix whose state is unreadable reports the field absent, the way a track with no position omits its index rather than sending a sentinel a caller would read as a position (ADR 0129 §6). */
     saveState?: 'unmixed' | 'unsaved' | 'saved' | 'changed';
-    /** How many seeds the recipe holds. On a track this is never zero: every voice is a recipe of seeds, and an ordinary one is a recipe of exactly one — so a stock voice already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. */
+    /** How many seeds the recipe holds. A stock voice is a recipe of exactly one, so it already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. It can be zero: `blend remove` may take the last seed out, as the Sound source panel's Delete may. */
     seedCount: number;
     /** The recipe, in order. */
     seeds: {
@@ -1908,7 +3557,7 @@ export interface BlendGetResult {
     region?: string;
     /** How far a track's voice mix has travelled from the stock voice it was mounted as. This is what Studio captions a Sing track with — the singer's own name, the literal "Unsaved VoiceMix", or a saved blend's name — and what tells a caller whether there is a recipe worth saving. Declared here rather than in one group because `sound-source get`, `choir get` and `track get` all describe the same track's mix. Three groups spelling one roster themselves is three rosters that can drift. There is no value for "the project could not say". A mix whose state is unreadable reports the field absent, the way a track with no position omits its index rather than sending a sentinel a caller would read as a position (ADR 0129 §6). */
     saveState?: 'unmixed' | 'unsaved' | 'saved' | 'changed';
-    /** How many seeds the recipe holds. On a track this is never zero: every voice is a recipe of seeds, and an ordinary one is a recipe of exactly one — so a stock voice already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. */
+    /** How many seeds the recipe holds. A stock voice is a recipe of exactly one, so it already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. It can be zero: `blend remove` may take the last seed out, as the Sound source panel's Delete may. */
     seedCount: number;
     /** The recipe, in order. */
     seeds: {
@@ -2010,7 +3659,7 @@ export interface BlendPromoteResult {
     region?: string;
     /** How far a track's voice mix has travelled from the stock voice it was mounted as. This is what Studio captions a Sing track with — the singer's own name, the literal "Unsaved VoiceMix", or a saved blend's name — and what tells a caller whether there is a recipe worth saving. Declared here rather than in one group because `sound-source get`, `choir get` and `track get` all describe the same track's mix. Three groups spelling one roster themselves is three rosters that can drift. There is no value for "the project could not say". A mix whose state is unreadable reports the field absent, the way a track with no position omits its index rather than sending a sentinel a caller would read as a position (ADR 0129 §6). */
     saveState?: 'unmixed' | 'unsaved' | 'saved' | 'changed';
-    /** How many seeds the recipe holds. On a track this is never zero: every voice is a recipe of seeds, and an ordinary one is a recipe of exactly one — so a stock voice already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. */
+    /** How many seeds the recipe holds. A stock voice is a recipe of exactly one, so it already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. It can be zero: `blend remove` may take the last seed out, as the Sound source panel's Delete may. */
     seedCount: number;
     /** The recipe, in order. */
     seeds: {
@@ -2075,7 +3724,7 @@ export interface BlendRemoveResult {
     region?: string;
     /** How far a track's voice mix has travelled from the stock voice it was mounted as. This is what Studio captions a Sing track with — the singer's own name, the literal "Unsaved VoiceMix", or a saved blend's name — and what tells a caller whether there is a recipe worth saving. Declared here rather than in one group because `sound-source get`, `choir get` and `track get` all describe the same track's mix. Three groups spelling one roster themselves is three rosters that can drift. There is no value for "the project could not say". A mix whose state is unreadable reports the field absent, the way a track with no position omits its index rather than sending a sentinel a caller would read as a position (ADR 0129 §6). */
     saveState?: 'unmixed' | 'unsaved' | 'saved' | 'changed';
-    /** How many seeds the recipe holds. On a track this is never zero: every voice is a recipe of seeds, and an ordinary one is a recipe of exactly one — so a stock voice already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. */
+    /** How many seeds the recipe holds. A stock voice is a recipe of exactly one, so it already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. It can be zero: `blend remove` may take the last seed out, as the Sound source panel's Delete may. */
     seedCount: number;
     /** The recipe, in order. */
     seeds: {
@@ -2142,7 +3791,7 @@ export interface BlendReorderResult {
     region?: string;
     /** How far a track's voice mix has travelled from the stock voice it was mounted as. This is what Studio captions a Sing track with — the singer's own name, the literal "Unsaved VoiceMix", or a saved blend's name — and what tells a caller whether there is a recipe worth saving. Declared here rather than in one group because `sound-source get`, `choir get` and `track get` all describe the same track's mix. Three groups spelling one roster themselves is three rosters that can drift. There is no value for "the project could not say". A mix whose state is unreadable reports the field absent, the way a track with no position omits its index rather than sending a sentinel a caller would read as a position (ADR 0129 §6). */
     saveState?: 'unmixed' | 'unsaved' | 'saved' | 'changed';
-    /** How many seeds the recipe holds. On a track this is never zero: every voice is a recipe of seeds, and an ordinary one is a recipe of exactly one — so a stock voice already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. */
+    /** How many seeds the recipe holds. A stock voice is a recipe of exactly one, so it already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. It can be zero: `blend remove` may take the last seed out, as the Sound source panel's Delete may. */
     seedCount: number;
     /** The recipe, in order. */
     seeds: {
@@ -2221,7 +3870,7 @@ export interface BlendSetResult {
     region?: string;
     /** How far a track's voice mix has travelled from the stock voice it was mounted as. This is what Studio captions a Sing track with — the singer's own name, the literal "Unsaved VoiceMix", or a saved blend's name — and what tells a caller whether there is a recipe worth saving. Declared here rather than in one group because `sound-source get`, `choir get` and `track get` all describe the same track's mix. Three groups spelling one roster themselves is three rosters that can drift. There is no value for "the project could not say". A mix whose state is unreadable reports the field absent, the way a track with no position omits its index rather than sending a sentinel a caller would read as a position (ADR 0129 §6). */
     saveState?: 'unmixed' | 'unsaved' | 'saved' | 'changed';
-    /** How many seeds the recipe holds. On a track this is never zero: every voice is a recipe of seeds, and an ordinary one is a recipe of exactly one — so a stock voice already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. */
+    /** How many seeds the recipe holds. A stock voice is a recipe of exactly one, so it already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. It can be zero: `blend remove` may take the last seed out, as the Sound source panel's Delete may. */
     seedCount: number;
     /** The recipe, in order. */
     seeds: {
@@ -2335,7 +3984,7 @@ export interface BreathListResult {
     noteCount: number;
     /** One row per head note, in pattern order. Notes storing no breath are included, because their rows carry the space and the band a caller needs to place one. */
     notes: {
-        /** The remainder the visibility gate tests: the walled request less the overlap. `\<= 0` on a breath the consonants cover completely, and below `kBreathHiddenBelowSec` (0.05s) the breath is not sent — which is the one case where this is not simply `effectiveSec` less `overlapSec`, since `effectiveSec` has gone to 0 and this still says how far under the gate it fell. It is what the panel paints, and it is never what goes on the wire. */
+        /** The remainder the visibility gate tests: the walled request less the overlap. `\<= 0` on a breath the consonants cover completely, and below 0.05s the breath is not sent — which is the one case where this is not simply `effectiveSec` less `overlapSec`, since `effectiveSec` has gone to 0 and this still says how far under the gate it fell. It is what the panel paints, and it is never what goes on the wire. */
         drawnSec: number;
         /** What the engine renders: the request held at the wall, or 0 when the breath is below the gate and nothing is sent. NOT the request less the overlap. */
         effectiveSec: number;
@@ -2507,7 +4156,7 @@ export interface CaretGetParams {
 export interface CaretGetResult {
     /** Which UI area holds caret focus: `arrangement` (track view) or `editor` (pattern editor). Folded in from the retired `marker get-focus`, because a caret position without the view that owns it is ambiguous. */
     focus: string;
-    /** The unit a caret position is authoritative in. Always `tick`: the caret sits on the grid — `TimelineState` holds it as a tick — so the `sec` reported beside it is that tick put through the current tempo curve. Its own single-member enum rather than the shared `GeometryNativeUnit`, on the rule in ADR 0032 §4. */
+    /** The unit a caret position is authoritative in. Always `tick`: the caret sits on the grid, so the `sec` reported beside it is that tick put through the current tempo curve. Its own single-member enum rather than the shared `GeometryNativeUnit`, on the rule in ADR 0032 §4. */
     nativeUnit: 'tick';
     /** The caret's row in the view's row space, where a pinned band takes negative rows. Named `raw` because that is the whole point: unprefixed, it is indistinguishable from a region-local index, and on an arrangement track the two coincide — so a caller tests it successfully and misaddresses the moment a pinned content track is involved (ADR 0129 §6). Reported rather than withheld, because a caller working in screen geometry has nowhere else to get it. */
     rawTrackRow: number;
@@ -2670,7 +4319,7 @@ export interface ChoirGetResult {
     memberCount: number;
     /** The members in order. Index 0 is the leader. */
     members: {
-        /** Member gain in dB: -50 to +20 (`ChoirSingerInfo::kGainRange`), with 0 = unity and negative values attenuating. */
+        /** Member gain in dB: -50 to +20, with 0 = unity and negative values attenuating. */
         gain: number;
         /** 0-based position in the choir. Member 0 is the leader. */
         index: number;
@@ -2691,11 +4340,11 @@ export interface ChoirGetResult {
         /** How many seed voices the member's recipe names. Every voice is a recipe of seeds and an ordinary one is a recipe of exactly one, so a stock voice reports `1` — which is why `1` is an ordinary case rather than a contradiction of `isVoiceBlend`, and why a count cannot stand in for it. See there. */
         seedCount?: number;
     }[];
-    /** Timing offset between members: a proportion of the engine's maximum doubling offset, 0 (none) to 0.3 (the maximum), default 0.08 (`EnsembleConfigInfo::kOffsetRange`). The UI calls this Offset and shows it as a percentage, 0% to 30%. It is not a time: the value scales the maximum offset rather than naming a duration. */
+    /** Timing offset between members: a proportion of the engine's maximum doubling offset, 0 (none) to 0.3 (the maximum), default 0.08. The UI calls this Offset and shows it as a percentage, 0% to 30%. It is not a time: the value scales the maximum offset rather than naming a duration. */
     offset?: number;
     /** Which index space `trackIndex` counts in: `arrangement`, the only region whose tracks this group reaches. Written out rather than implied, so a caller reading a track index anywhere on this surface reads it the same way and needs no table of which groups omit it (ADR 0129 §2). */
     region: string;
-    /** Stereo spread across the members on the UI's Spread scale: 0 to 10, default 3 (`EnsembleConfigInfo::kSpreadRange`). Not a normalized 0 to 1 width — the default alone sits above such a scale. The UI calls this Spread. */
+    /** Stereo spread across the members on the UI's Spread scale: 0 to 10, default 3. Not a normalized 0 to 1 width — the default alone sits above such a scale. The UI calls this Spread. */
     spread?: number;
     /** 0-based index of the track. */
     trackIndex: number;
@@ -2705,7 +4354,7 @@ export interface ChoirGetResult {
 
 /** Arguments for `choir remove`. */
 export interface ChoirRemoveParams {
-    /** Which member to remove. `0` is the leader and is refused. */
+    /** Which member to remove. `0` is the leader; the next member takes its place. */
     member: number;
     /** Which index space `trackIndex` counts in. Only `arrangement` can hold a track this group operates on, so that is the default and the sole accepted value; naming another is refused rather than resolved against the arrangement, which would act on an unrelated track (ADR 0129 §2). */
     region?: string;
@@ -2767,17 +4416,17 @@ export interface ChoirReorderResult {
 
 /** Arguments for `choir set`. */
 export interface ChoirSetParams {
-    /** Member gain in dB: -50 to +20 (`ChoirSingerInfo::kGainRange`). Requires `member`. */
+    /** Member gain in dB: -50 to +20. Requires `member`. */
     gain?: number;
     /** Which member to configure. `0` is the leader. Omit to configure the choir as a whole instead. */
     member?: number;
     /** Whether to mute this member. Requires `member`. */
     mute?: boolean;
-    /** Timing offset between members: a proportion of the engine's maximum doubling offset, 0 to 0.3 (`EnsembleConfigInfo::kOffsetRange`, the bound the handler enforces), where 0.3 applies the maximum. The UI shows this as 0% to 30%. It is not a time — the value scales the maximum offset rather than naming a duration. Choir-level; out-of-range values are refused, not clamped. */
+    /** Timing offset between members: a proportion of the engine's maximum doubling offset, 0 to 0.3, where 0.3 applies the maximum. The UI shows this as 0% to 30%. It is not a time — the value scales the maximum offset rather than naming a duration. Choir-level; out-of-range values are refused, not clamped. */
     offset?: number;
     /** Which index space `trackIndex` counts in. Only `arrangement` can hold a track this group operates on, so that is the default and the sole accepted value; naming another is refused rather than resolved against the arrangement, which would act on an unrelated track (ADR 0129 §2). */
     region?: string;
-    /** Stereo spread across the members on the UI's Spread scale: 0 to 10 (`EnsembleConfigInfo::kSpreadRange`, default 3). Not a normalized 0 to 1 width. Choir-level; out-of-range values are refused, not clamped. */
+    /** Stereo spread across the members on the UI's Spread scale: 0 to 10, default 3. Not a normalized 0 to 1 width. Choir-level; out-of-range values are refused, not clamped. */
     spread?: number;
     /** 0-based index in the arrangement. */
     trackIndex?: number;
@@ -3120,12 +4769,14 @@ export interface ClipAudioContentResult {
 
 /** Arguments for `clip beat-content`. */
 export interface ClipBeatContentParams {
-    /** Clip index within the track (0-based). The clip must be of type `Audio`; other clip types return an error. */
-    clipIndex: number;
+    /** Clip index within the track (0-based). Pair with `trackIndex`. */
+    clipIndex?: number;
+    /** Stable clip UUID, as `clip list` reports it. */
+    clipUuid?: string;
     /** Which index space `trackIndex` counts in: `arrangement` (the default), `video`, `marker`, or `chord`. The regions are isolated index spaces (ADR 0104), so an index read against the wrong one names an unrelated track (ADR 0129 §1). */
     region?: string;
-    /** Track position (0-based) in `region`. */
-    trackIndex: number;
+    /** Track position (0-based) in `region`. Pair with `clipIndex`. */
+    trackIndex?: number;
 }
 
 /** Success payload of `clip beat-content`. */
@@ -3136,7 +4787,7 @@ export interface ClipBeatContentResult {
     beatCount: number;
     /** Detected beat times, in seconds from the start of the clip's SOURCE file — pattern-local, not project-timeline seconds and not relative to the visible region. Ascending. The UNFILTERED detections, which is what Studio's own audio-clip editor draws: every beat the model reported, spurs included. The bar-line grid an apply derives is a spur-filtered downbeat set, and the two deliberately differ (MV.acerpc's `downbeats`) — this verb answers what a human sees on the clip. */
     beats: number[];
-    /** The single estimated tempo, exactly as the clip's BPM badge computes it: the V3 octave-aware estimate, falling back to the V1 mean when V3 answers nothing. Absent when the clip has no positive estimate — which is precisely when the badge shows no number. The badge rounds it for display; this is the unrounded value. */
+    /** The single estimated tempo, derived from the beats above: the V3 octave-aware estimate, falling back to the V1 mean when V3 answers nothing. Absent when the clip has no positive estimate. Not the number the clip DISPLAYS. The clip's Analyzed BPM starts as this value but is then the user's to edit or clear, so the two part company; this verb keeps reporting the derivation, which is what makes the fingerprint below able to omit it. */
     bpm?: number;
     /** UUID of the clip read, with braces. */
     clipUuid: string;
@@ -3146,7 +4797,7 @@ export interface ClipBeatContentResult {
     downbeats: number[];
     /** Content fingerprint of the clip's beat analysis (ADR 0088 §5): the detections, the window they were found in, and `analyzed` itself, so the two empty answers above cannot share a token. A change-detection token rather than a precondition. A clip's beat data IS replaced — `tempo analyze` and the automatic pass on import both land an analysis over whatever was there — but neither takes a caller's fingerprint, so there is nothing to carry this back to. What it is for is noticing: re-read and compare to learn that an analysis landed, without diffing two lists of doubles. */
     fingerprint: Fingerprint;
-    /** The stretch of the clip's source an analysis covered, as `clip beat-content` reports it. Source seconds, like the beat times it bounds: `offsetSec` is how far into the source file the analyzed range began, so a clip analyzed from its own visible start carries the visible region's `clipPosSec` here. Present only for a clip that HAS been analyzed, which is what makes an empty answer readable: a window with no beats in it says the analysis ran and found nothing, and no window at all says none ever ran. */
+    /** The stretch of the clip's source an analysis covered, as `clip beat-content` reports it. Source seconds, like the beat times it bounds: `offsetSec` is how far into the source file the analyzed range began. Every analysis this app files reads the WHOLE source rather than the audible window (#3663), so it is 0 and a clip's trim-in point does not bound it. Still reported rather than assumed: it is what the beat times are measured from, and a record carried in from a project written before that policy keeps the window it was analyzed with until the clip is analyzed again. Present only for a clip that HAS been analyzed, which is what makes an empty answer readable: a window with no beats in it says the analysis ran and found nothing, and no window at all says none ever ran. */
     window?: {
         /** Where the analyzed range ended (`offsetSec + lengthSec`), in seconds from the source file's start. */
         endSec: number;
@@ -3181,7 +4832,7 @@ export interface ClipConsolidateResult {
         clipUuid: string;
         /** How many source clips contributed to this one. */
         consolidatedClipCount: number;
-        /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows (ledger §2.6, `ClipWriteUtils.h`). The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
+        /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows. The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
         geometry: {
             /** Offset into the source the visible region starts at — what a write's `clipIn` sets. */
             clipIn: number;
@@ -3195,7 +4846,7 @@ export interface ClipConsolidateResult {
             end: number;
             /** `end` in seconds. */
             endSec: number;
-            /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+            /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
             nativeUnit: 'second' | 'tick';
             /** Visible region start on the global timeline — what a write's `pos` sets. */
             pos: number;
@@ -3258,7 +4909,7 @@ export interface ClipCreateParams {
     pos: number;
     /** Which index space `trackIndex` counts in. Optional, and it defaults to the region the `type` lives in — `marker` for a marker clip, `chord` for a chord clip, `arrangement` for the note types — so an existing call keeps meaning what it meant. Declared so the space is stated rather than inferred from `type` (ADR 0129 §1). A value that contradicts `type` is refused: a marker clip cannot land in the arrangement, so `region: "arrangement"` beside `type: "marker"` is a caller mistake worth reporting rather than an instruction to silently ignore one of the two. */
     region?: string;
-    /** Target track index (0-based). Empty tracks are automatically converted to the appropriate type. Required for `sing`, `instrument` and `genericMidi`, where it counts in the arrangement. For `marker` it is OPTIONAL and counts in the Marker band, which is an ordered first-class region (ADR 0019/0104) rather than a single fixture. Omit for the band's first lane. Read the band with `track list --type marker`, whose rows carry `protectedRole` for finding the Sections or Lyrics lane by role. Rejected only for `chord`: there is exactly one Chord track, so an index beside the type would suggest a choice that does not exist. */
+    /** Zero-based target row. Creating a clip in a vacant Arrangement row creates its track as part of the same edit. Required for `sing`, `instrument` and `genericMidi`, where it counts in the arrangement. For `marker` it is OPTIONAL and counts in the Marker band, which is an ordered first-class region (ADR 0019/0104) rather than a single fixture. Omit for the band's first lane. Read the band with `track list --type marker`, whose rows carry `protectedRole` for finding the Sections or Lyrics lane by role. Rejected only for `chord`: there is exactly one Chord track, so an index beside the type would suggest a choice that does not exist. */
     trackIndex?: number;
     /** Clip type: `sing`, `instrument`, `genericMidi`, `marker`, or `chord` — the same spellings `clipType` is reported in. Matched case-insensitively. `audio` and `video` are not creatable here: a media clip's duration comes from the file, not from `dur`. Use `import file` instead. */
     type: string;
@@ -3280,7 +4931,7 @@ export interface ClipCreateResult {
     clipType: string;
     /** UUID of the created clip, with braces. Address it with `clip get`, `note add`, and the other id-taking commands. */
     clipUuid: string;
-    /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+    /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
     nativeUnit: 'second' | 'tick';
     /** Number of notes in the new clip. */
     noteCount: number;
@@ -3356,7 +5007,7 @@ export interface ClipDuplicateResult {
     clipType: string;
     /** UUID of the new copy, with braces. */
     clipUuid: string;
-    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows (ledger §2.6, `ClipWriteUtils.h`). The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
+    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows. The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
     geometry: {
         /** Offset into the source the visible region starts at — what a write's `clipIn` sets. */
         clipIn: number;
@@ -3370,7 +5021,7 @@ export interface ClipDuplicateResult {
         end: number;
         /** `end` in seconds. */
         endSec: number;
-        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
         nativeUnit: 'second' | 'tick';
         /** Visible region start on the global timeline — what a write's `pos` sets. */
         pos: number;
@@ -3413,13 +5064,15 @@ export interface ClipGetParams {
 
 /** Success payload of `clip get`. */
 export interface ClipGetResult {
-    /** The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a Video clip: which file it plays, whether that file has loaded, and how its visible region is trimmed out of the source. Not every `ClipVideoMedia` field has a counterpart here: `muted` and `hasAudio` are video-specific concepts (an audio clip's silence is its gain and its `enabled` flag, not a detached-embedded-audio state), and `libraryAsset` has no audio counterpart at all — an audio clip never carries a Library asset reference: the MV drop resolves the active version once and binds a plain file, so there is no `stableId` for a caller to map back to. */
+    /** The BPM the clip shows: the value `clip set-analyzed-bpm` writes. It starts as the `bpm` of `clip beat-content` and can be edited away from it. Present only for an Audio clip that has one. */
+    analyzedBpm?: number;
+    /** The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a Video clip: which file it plays, whether that file has loaded, and how its visible region is trimmed out of the source. Present only for an Audio clip. Not every `ClipVideoMedia` field has a counterpart here: `muted` and `hasAudio` are video-specific concepts (an audio clip's silence is its gain and its `enabled` flag, not a detached-embedded-audio state), and `libraryAsset` has no audio counterpart at all — an audio clip never carries a Library asset reference: the MV drop resolves the active version once and binds a plain file, so there is no `stableId` for a caller to map back to. */
     audioMedia?: {
-        /** The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, for the reason [`ClipVideoMedia`]'s `clipInSec` gives (ADR 0069 §1). 0 for an untrimmed clip, and when no source window is knowable (a streaming clip before its download commits a local file, or a clip whose source length has not been established). Read off the clip's stored source window, because a warp-following audio clip's Second geometry is OUTPUT seconds under the map (ADR 0117 §6); a clip playing at its native rate falls back to the visible region's source-seconds offset, where output-local seconds ARE source seconds. */
+        /** The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, for the reason [`ClipVideoMedia`]'s `clipInSec` gives (ADR 0069 §1). 0 for an untrimmed clip, and when no source window is knowable (a streaming clip before its download commits a local file, or a clip whose source length has not been established). Source seconds, not the clip's own: on a warped or stretched clip this is the moment of the source its start plays, read through the warp. Counted in the direction the clip plays, so on a reversed clip from the source's end. */
         clipInSec: number;
         /** Audio load state: `not_loaded`, `loaded_success`, or `loaded_failed` — the same value `clip audio-content` reports, out of the same mapping. Reported here so a caller mirroring a timeline learns that a clip's media has loaded from the same call that enumerates it, rather than one `clip audio-content` per clip. */
         loadingState: string;
-        /** The source file's own length in seconds, on the source-media axis — not the clip's editable canvas, which a remote audio import may grow past the source, and not the clip's visible duration, which a warp-following clip reports as OUTPUT seconds under the map (ADR 0117 §6). 0 when no source length is known: a source that has not yielded decoded audio yet, or a stream that has not finished buffering. Read off the warp model's recorded length for a warp-following clip, and off the audio backend's decoded length for a native-rate one (fresher than the model's record after a sample replacement), where output-local seconds ARE source seconds. */
+        /** The source file's own length in seconds, on the source-media axis — not the clip's editable canvas, which a remote audio import may grow past the source. 0 when no source length is known: a source that has not yielded decoded audio yet, or a stream that has not finished buffering. Read off the audio backend's decoded length, which stays fresher than any stored record after a sample replacement. */
         sourceDurationSec: number;
         /** Absolute path to the backing audio file — the file a caller must open to work on the media. Unlike `clip audio-content`'s `audioFileName`, nothing is truncated for privacy: this is the path, as [`ClipVideoMedia`] reports it. EMPTY when the clip's source did not resolve (an MV audio drop whose asset was unavailable when it landed): the clip is then unavailable rather than pathless, so an empty path is a state to handle, not a malformed result. A streaming clip reports its stream URL until the download commits a local file. */
         sourcePath: string;
@@ -3432,9 +5085,21 @@ export interface ClipGetResult {
     clipUuid: string;
     /** Resolved hex color, upper-case with leading '#'. */
     color: string;
+    /** Whether the fade-out is a crossfade into the next clip, which `clip set-fades`' two-clip form sets. Present for the same clip types as `fadeIn`. */
+    crossfade?: boolean;
     /** Whether the clip is enabled. The clip's own switch: a disabled clip is skipped at playback and export, and an enabled one still goes silent under a track mute or another track's solo. */
     enabled: boolean;
-    /** Clip gain in decibels: `0` is unity and negative values attenuate. The domain is the audio-clip gain range, -70 to +30 (`AudioGainConstantConfig::LEVEL_MIN` … `LEVEL_MAX`) — the range the clip's own gain control drags through, wider than a track's -70 to +6. The same value `clip set-gain` writes, so it round-trips through that write unchanged. Present only for the two clip types `clip set-gain` accepts (Audio and Video). */
+    /** Fade-in length in seconds, `0` when the clip has none. The unit and value `clip set-fades` writes, so it round-trips through that write. Present only for the clip types that have fades (Sing, Instrument, GenericMidi, Audio and Video), the ones `clip set-fades` accepts. */
+    fadeIn?: number;
+    /** Fade-in curve shape as `[x, y]`, each in [-0.5, 0.5], `[0, 0]` for linear: the vocabulary `clip set-fades` writes, so it round-trips through that write. Present for the same clip types as `fadeIn`. */
+    fadeInShape?: number[];
+    /** Fade-out length in seconds, `0` when the clip has none. When the fade-out is a crossfade into the next clip, this is the crossfade's length. Present for the same clip types as `fadeIn`. */
+    fadeOut?: number;
+    /** Fade-out curve shape, as `fadeInShape`. Present for the same clip types as `fadeIn`. */
+    fadeOutShape?: number[];
+    /** Formant in semitones, -12 to 12: the value `clip set-formant` writes. Present only for an Audio clip. */
+    formant?: number;
+    /** Clip gain in decibels: `0` is unity and negative values attenuate. The domain is the audio-clip gain range, -70 to +30 — the range the clip's own gain control drags through, wider than a track's -70 to +6. The same value `clip set-gain` writes, so it round-trips through that write unchanged. Present only for the two clip types `clip set-gain` accepts (Audio and Video). */
     gain?: number;
     /** A clip's geometry in the *entity* vocabulary, as `clip get` reports it, in whichever unit `usedTimeUnit` names. `pos`/`dur`/`end` are the whole editable region — for a media clip, its source — and the visible region is the four `clip*` fields. A write reports [`ClipWriteGeometry`] instead, which names the visible region a write's own arguments address. */
     geometry: {
@@ -3474,7 +5139,7 @@ export interface ClipGetResult {
         endSec: number;
         /** Pattern end on the global timeline, in ticks. */
         endTick: number;
-        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
         nativeUnit: 'second' | 'tick';
         /** Pattern start on the global timeline, in the unit `usedTimeUnit` names. DEPRECATED in favour of `posTick` / `posSec`, which say what they are. A caller reading this has to consult `usedTimeUnit` to know what it got, and a caller that forgets reads seconds as ticks. Kept because removing it is a breaking change; every field below is unambiguous. */
         pos: number;
@@ -3485,11 +5150,15 @@ export interface ClipGetResult {
     };
     /** Whether the clip color follows the track color. */
     isColorLinkToTrack: boolean;
+    /** Pitch in semitones, -24 to 24: the value `clip set-pitch` writes. Present only for an Audio clip. */
+    pitch?: number;
     /** User-supplied name; empty string when the display name is auto-generated. */
     rawName: string;
+    /** Whether the clip plays backwards: the value `clip set-reversed` writes. Present only for an Audio clip. */
+    reversed?: boolean;
     /** Which unit the DEPRECATED `geometry.pos`/`dur`/... fields are denominated in for this call: `tick`, `second`, `tick (not native)`, or `second (not native)`. DEPRECATED with them. `geometry.nativeUnit` answers "which value is exact" as a typed field, and the `*Tick` / `*Sec` pairs are unambiguous without consulting anything, so neither this nor `preferredTimeUnit` has a job left. The `(not native)` suffix is still emitted, deliberately: dropping it would change the value of a field callers already parse. Read `geometry.nativeUnit` for that fact instead; the suffix goes when this field does. */
     usedTimeUnit: string;
-    /** The media a Video clip points at — the half of a clip's identity its geometry does not carry: which file it shows, which Library asset it references, whether its embedded audio is silent, and how its visible region is trimmed out of the source. On `clip list`'s rows as well as `clip get`, so a caller mirroring the timeline does not need one `clip get` per clip. A still image is placed as a Video clip. */
+    /** The media a Video clip points at — the half of a clip's identity its geometry does not carry: which file it shows, which Library asset it references, whether its embedded audio is silent, and how its visible region is trimmed out of the source. Present only for a clip that HAS video media — a Video clip, which is also how a still image is placed. Reported on `clip list`'s rows as well as by `clip get`, so a caller mirroring the timeline does not need one `clip get` per clip. */
     videoMedia?: {
         /** The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, deliberately: clip in lives on the source-media axis, which is not on the tempo grid, so it has no meaningful tick representation (ADR 0069 §1) — unlike a timeline position, which is reported in whichever unit was asked for. 0 for an untrimmed clip. */
         clipInSec: number;
@@ -3509,6 +5178,17 @@ export interface ClipGetResult {
         /** Absolute path to the backing video or image file. For a Library asset reference this is the version Studio resolved from the active-version map, and it is EMPTY when the map could not resolve one (an unresolved reference — e.g. a project opened away from its Library): the clip is then unavailable rather than pathless, so an empty path is a state to handle, not a malformed result. Reported beside `libraryAsset` rather than instead of it, because it is the file a caller must open to work on the media. */
         sourcePath: string;
     };
+    /** An Audio clip's Warp in brief. */
+    warp?: {
+        /** Whether Warp is on. */
+        enabled: boolean;
+        /** How many Warp markers the clip has. Kept while Warp is off. */
+        markerCount: number;
+        /** How Warp plays a clip's audio, named for the material it suits. */
+        mode: 'general' | 'solo' | 'speech';
+        /** The whole-clip stretch: 2 = twice as long as the unstretched clip. Kept, and not heard, while Warp is off. */
+        stretch: number;
+    };
 }
 
 /** Arguments for `clip list`. */
@@ -3527,13 +5207,13 @@ export interface ClipListResult {
     clipCount: number;
     /** Clips on the track, in track order. */
     clips: {
-        /** The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a Video clip: which file it plays, whether that file has loaded, and how its visible region is trimmed out of the source. Not every `ClipVideoMedia` field has a counterpart here: `muted` and `hasAudio` are video-specific concepts (an audio clip's silence is its gain and its `enabled` flag, not a detached-embedded-audio state), and `libraryAsset` has no audio counterpart at all — an audio clip never carries a Library asset reference: the MV drop resolves the active version once and binds a plain file, so there is no `stableId` for a caller to map back to. */
+        /** The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a Video clip: which file it plays, whether that file has loaded, and how its visible region is trimmed out of the source. Present only for an Audio clip. Not every `ClipVideoMedia` field has a counterpart here: `muted` and `hasAudio` are video-specific concepts (an audio clip's silence is its gain and its `enabled` flag, not a detached-embedded-audio state), and `libraryAsset` has no audio counterpart at all — an audio clip never carries a Library asset reference: the MV drop resolves the active version once and binds a plain file, so there is no `stableId` for a caller to map back to. */
         audioMedia?: {
-            /** The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, for the reason [`ClipVideoMedia`]'s `clipInSec` gives (ADR 0069 §1). 0 for an untrimmed clip, and when no source window is knowable (a streaming clip before its download commits a local file, or a clip whose source length has not been established). Read off the clip's stored source window, because a warp-following audio clip's Second geometry is OUTPUT seconds under the map (ADR 0117 §6); a clip playing at its native rate falls back to the visible region's source-seconds offset, where output-local seconds ARE source seconds. */
+            /** The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, for the reason [`ClipVideoMedia`]'s `clipInSec` gives (ADR 0069 §1). 0 for an untrimmed clip, and when no source window is knowable (a streaming clip before its download commits a local file, or a clip whose source length has not been established). Source seconds, not the clip's own: on a warped or stretched clip this is the moment of the source its start plays, read through the warp. Counted in the direction the clip plays, so on a reversed clip from the source's end. */
             clipInSec: number;
             /** Audio load state: `not_loaded`, `loaded_success`, or `loaded_failed` — the same value `clip audio-content` reports, out of the same mapping. Reported here so a caller mirroring a timeline learns that a clip's media has loaded from the same call that enumerates it, rather than one `clip audio-content` per clip. */
             loadingState: string;
-            /** The source file's own length in seconds, on the source-media axis — not the clip's editable canvas, which a remote audio import may grow past the source, and not the clip's visible duration, which a warp-following clip reports as OUTPUT seconds under the map (ADR 0117 §6). 0 when no source length is known: a source that has not yielded decoded audio yet, or a stream that has not finished buffering. Read off the warp model's recorded length for a warp-following clip, and off the audio backend's decoded length for a native-rate one (fresher than the model's record after a sample replacement), where output-local seconds ARE source seconds. */
+            /** The source file's own length in seconds, on the source-media axis — not the clip's editable canvas, which a remote audio import may grow past the source. 0 when no source length is known: a source that has not yielded decoded audio yet, or a stream that has not finished buffering. Read off the audio backend's decoded length, which stays fresher than any stored record after a sample replacement. */
             sourceDurationSec: number;
             /** Absolute path to the backing audio file — the file a caller must open to work on the media. Unlike `clip audio-content`'s `audioFileName`, nothing is truncated for privacy: this is the path, as [`ClipVideoMedia`] reports it. EMPTY when the clip's source did not resolve (an MV audio drop whose asset was unavailable when it landed): the clip is then unavailable rather than pathless, so an empty path is a state to handle, not a malformed result. A streaming clip reports its stream URL until the download commits a local file. */
             sourcePath: string;
@@ -3556,11 +5236,11 @@ export interface ClipListResult {
         clipUuid: string;
         /** Whether the clip is enabled. A disabled clip is skipped at playback and export; an enabled one still goes silent under a track mute or another track's solo, so this is the clip's own switch, not final audibility. Reported per row so a caller learns which clips are live from the same call that enumerates them, rather than one `clip get` per clip. That matters for the question this answers most often: whether any MIDI-like track holds an enabled clip, which decides whether a tempo sync would de-align content that owns the current grid. Mute is a different question and does not appear here — muted content still owns the grid. */
         enabled: boolean;
-        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
         nativeUnit: 'second' | 'tick';
         /** Visible note count. Present only for note-based clips (Sing/Instrument/GenericMidi); absent for Audio and Chord. */
         noteCount?: number;
-        /** The media a Video clip points at — the half of a clip's identity its geometry does not carry: which file it shows, which Library asset it references, whether its embedded audio is silent, and how its visible region is trimmed out of the source. On `clip list`'s rows as well as `clip get`, so a caller mirroring the timeline does not need one `clip get` per clip. A still image is placed as a Video clip. */
+        /** The media a Video clip points at — the half of a clip's identity its geometry does not carry: which file it shows, which Library asset it references, whether its embedded audio is silent, and how its visible region is trimmed out of the source. Present only for a clip that HAS video media — a Video clip, which is also how a still image is placed. Reported on `clip list`'s rows as well as by `clip get`, so a caller mirroring the timeline does not need one `clip get` per clip. */
         videoMedia?: {
             /** The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, deliberately: clip in lives on the source-media axis, which is not on the tempo grid, so it has no meaningful tick representation (ADR 0069 §1) — unlike a timeline position, which is reported in whichever unit was asked for. 0 for an untrimmed clip. */
             clipInSec: number;
@@ -3655,7 +5335,7 @@ export interface ClipMoveResult {
     clipType: string;
     /** UUID of the clip, with braces. */
     clipUuid: string;
-    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows (ledger §2.6, `ClipWriteUtils.h`). The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
+    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows. The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
     geometry: {
         /** Offset into the source the visible region starts at — what a write's `clipIn` sets. */
         clipIn: number;
@@ -3669,7 +5349,7 @@ export interface ClipMoveResult {
         end: number;
         /** `end` in seconds. */
         endSec: number;
-        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
         nativeUnit: 'second' | 'tick';
         /** Visible region start on the global timeline — what a write's `pos` sets. */
         pos: number;
@@ -3693,6 +5373,29 @@ export interface ClipMoveResult {
         /** What happened, composed at the warning site. */
         message: string;
     }[];
+}
+
+/** Arguments for `clip normalize`. */
+export interface ClipNormalizeParams {
+    /** UUIDs of the target Audio clips. All of them are handled in one undo entry. */
+    clipUuids: string[];
+}
+
+/** Success payload of `clip normalize`. */
+export interface ClipNormalizeResult {
+    /** One row per clip, in the order given. */
+    clips: {
+        /** Whether the call changed this clip. `false` for a silent source, for a clip already at the target, and for one the gain range holds. */
+        changed: boolean;
+        /** UUID of the clip, with braces. */
+        clipUuid: string;
+        /** Clip gain now, in decibels. */
+        gain: number;
+        /** Clip gain before the call, in decibels. */
+        previousGain: number;
+    }[];
+    /** How many clips changed. `0` adds no undo entry. */
+    updatedCount: number;
 }
 
 /** Arguments for `clip note-content`. */
@@ -3830,7 +5533,7 @@ export interface ClipResizeResult {
     clipType: string;
     /** UUID of the clip, with braces. */
     clipUuid: string;
-    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows (ledger §2.6, `ClipWriteUtils.h`). The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
+    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows. The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
     geometry: {
         /** Offset into the source the visible region starts at — what a write's `clipIn` sets. */
         clipIn: number;
@@ -3844,7 +5547,7 @@ export interface ClipResizeResult {
         end: number;
         /** `end` in seconds. */
         endSec: number;
-        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
         nativeUnit: 'second' | 'tick';
         /** Visible region start on the global timeline — what a write's `pos` sets. */
         pos: number;
@@ -3892,7 +5595,7 @@ export interface ClipSetResult {
     clipUuid: string;
     /** Effective color as upper-case `#RRGGBB`. */
     color: string;
-    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows (ledger §2.6, `ClipWriteUtils.h`). The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
+    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows. The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
     geometry?: {
         /** Offset into the source the visible region starts at — what a write's `clipIn` sets. */
         clipIn: number;
@@ -3906,7 +5609,7 @@ export interface ClipSetResult {
         end: number;
         /** `end` in seconds. */
         endSec: number;
-        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
         nativeUnit: 'second' | 'tick';
         /** Visible region start on the global timeline — what a write's `pos` sets. */
         pos: number;
@@ -3925,6 +5628,30 @@ export interface ClipSetResult {
     isColorLinkToTrack: boolean;
     /** The custom name as stored. Empty when the clip falls back to an auto-generated name. */
     rawName: string;
+}
+
+/** Arguments for `clip set-analyzed-bpm`. */
+export interface ClipSetAnalyzedBpmParams {
+    /** The BPM to show, 10 to 360. */
+    bpm?: number;
+    /** `true` to remove the BPM from the clip. */
+    clear?: boolean;
+    /** UUID of the target Audio clip. */
+    clipUuid: string;
+    /** `true` to work the BPM out from the beats `clip beat-content` reports, as the Audio Editor's Analyze Tempo does. The clip needs beats: `tempo analyze` finds them. */
+    fromBeats?: boolean;
+}
+
+/** Success payload of `clip set-analyzed-bpm`. */
+export interface ClipSetAnalyzedBpmResult {
+    /** Analyzed BPM now. Absent when there is none. */
+    analyzedBpm?: number;
+    /** Whether the call changed the clip. `false` adds no undo entry. */
+    changed: boolean;
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** Analyzed BPM before the call. Absent when there was none. */
+    previousBpm?: number;
 }
 
 /** Arguments for `clip set-enabled`. */
@@ -3978,11 +5705,36 @@ export interface ClipSetFadesResult {
     nextClipUuid?: string;
 }
 
+/** Arguments for `clip set-formant`. */
+export interface ClipSetFormantParams {
+    /** UUIDs of the target Audio clips. All of them change or none does. */
+    clipUuids: string[];
+    /** Formant shift in semitones, -12 to 12, in steps of 0.1. `0` keeps the clip's own character. */
+    semitones: number;
+}
+
+/** Success payload of `clip set-formant`. */
+export interface ClipSetFormantResult {
+    /** One row per clip, in the order given. */
+    clips: {
+        /** Whether the call changed this clip. */
+        changed: boolean;
+        /** UUID of the clip, with braces. */
+        clipUuid: string;
+        /** Formant now, in semitones. */
+        formant: number;
+        /** Formant before the call, in semitones. */
+        previousFormant: number;
+    }[];
+    /** How many clips changed. `0` adds no undo entry. */
+    updatedCount: number;
+}
+
 /** Arguments for `clip set-gain`. */
 export interface ClipSetGainParams {
     /** UUID of the target clip. Must be an Audio or Video clip. */
     clipUuid: string;
-    /** Clip gain in decibels: `0` is unity, negative values attenuate. The writable domain is the audio-clip gain range, -70 to +30 (`AudioGainConstantConfig::LEVEL_MIN` … `LEVEL_MAX`) — the range the clip's own gain control drags through, wider than a track's -70 to +6. Out-of-range values are refused with `INVALID_ARG`, not clamped. */
+    /** Clip gain in decibels: `0` is unity, negative values attenuate. The writable domain is the audio-clip gain range, -70 to +30 — the range the clip's own gain control drags through, wider than a track's -70 to +6. Out-of-range values are refused with `INVALID_ARG`, not clamped. */
     gain: number;
 }
 
@@ -4017,11 +5769,59 @@ export interface ClipSetMutedResult {
     updatedCount: number;
 }
 
+/** Arguments for `clip set-pitch`. */
+export interface ClipSetPitchParams {
+    /** UUIDs of the target Audio clips. All of them change or none does. */
+    clipUuids: string[];
+    /** Transposition in semitones, -24 to 24, in steps of 0.1. `0` plays the clip at its own pitch. */
+    semitones: number;
+}
+
+/** Success payload of `clip set-pitch`. */
+export interface ClipSetPitchResult {
+    /** One row per clip, in the order given. */
+    clips: {
+        /** Whether the call changed this clip. */
+        changed: boolean;
+        /** UUID of the clip, with braces. */
+        clipUuid: string;
+        /** Pitch now, in semitones. */
+        pitch: number;
+        /** Pitch before the call, in semitones. */
+        previousPitch: number;
+    }[];
+    /** How many clips changed. `0` adds no undo entry. */
+    updatedCount: number;
+}
+
+/** Arguments for `clip set-reversed`. */
+export interface ClipSetReversedParams {
+    /** UUIDs of the target Audio clips. All of them change or none does. */
+    clipUuids: string[];
+    /** `true` to play the clips backwards, `false` to play them forwards. The state to end in, so sending it twice does not flip a clip back. */
+    reversed: boolean;
+}
+
+/** Success payload of `clip set-reversed`. */
+export interface ClipSetReversedResult {
+    /** One row per clip, in the order given. */
+    clips: {
+        /** Whether the call changed this clip. */
+        changed: boolean;
+        /** UUID of the clip, with braces. */
+        clipUuid: string;
+        /** Whether the clip now plays backwards. */
+        reversed: boolean;
+    }[];
+    /** How many clips changed. `0` adds no undo entry. */
+    updatedCount: number;
+}
+
 /** Arguments for `clip split`. */
 export interface ClipSplitParams {
     /** UUID of the clip to split, with or without curly braces. */
     clipUuid: string;
-    /** Where to cut, on the global timeline, in ticks. Must fall strictly inside the clip and leave both halves at least one grid cell long. */
+    /** Where to cut, on the global timeline, in ticks. Must fall strictly inside the clip. */
     pos: number;
 }
 
@@ -4037,7 +5837,7 @@ export interface ClipSplitResult {
         clipType: string;
         /** UUID of the clip, with braces. */
         clipUuid: string;
-        /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows (ledger §2.6, `ClipWriteUtils.h`). The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
+        /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows. The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
         geometry: {
             /** Offset into the source the visible region starts at — what a write's `clipIn` sets. */
             clipIn: number;
@@ -4051,7 +5851,7 @@ export interface ClipSplitResult {
             end: number;
             /** `end` in seconds. */
             endSec: number;
-            /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+            /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
             nativeUnit: 'second' | 'tick';
             /** Visible region start on the global timeline — what a write's `pos` sets. */
             pos: number;
@@ -4075,7 +5875,7 @@ export interface ClipSplitResult {
         clipType: string;
         /** UUID of the clip, with braces. */
         clipUuid: string;
-        /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows (ledger §2.6, `ClipWriteUtils.h`). The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
+        /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows. The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
         geometry: {
             /** Offset into the source the visible region starts at — what a write's `clipIn` sets. */
             clipIn: number;
@@ -4089,7 +5889,7 @@ export interface ClipSplitResult {
             end: number;
             /** `end` in seconds. */
             endSec: number;
-            /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+            /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
             nativeUnit: 'second' | 'tick';
             /** Visible region start on the global timeline — what a write's `pos` sets. */
             pos: number;
@@ -4107,6 +5907,423 @@ export interface ClipSplitResult {
     };
 }
 
+/** Arguments for `clip stretch`. */
+export interface ClipStretchParams {
+    /** UUID of the target Audio clip. */
+    clipUuid: string;
+    /** `true` to answer what the stretch would do and change nothing. */
+    dryRun?: boolean;
+    /** The length to stretch to, in seconds. The start stays. */
+    durSec?: number;
+    /** The length to stretch to, in ticks from the clip's start. The start stays. */
+    durTick?: number;
+    /** Where the clip should end, in project seconds. The start stays. */
+    endSec?: number;
+    /** Where the clip should end, in project ticks. The start stays. */
+    endTick?: number;
+    /** `true` to refuse with `WARP_EDITS_EXIST` when Warp is off and the clip keeps Warp edits the stretch would clear. */
+    noOverwrite?: boolean;
+    /** What to do when the result would overlap another clip: `fail` (default) or `cover`. */
+    onOccupied?: string;
+    /** `true` to go back to the unstretched length. The start stays. */
+    reset?: boolean;
+    /** Where the clip should start, in project seconds. The end stays. */
+    startSec?: number;
+    /** Where the clip should start, in project ticks. The end stays. */
+    startTick?: number;
+}
+
+/** Success payload of `clip stretch`. */
+export interface ClipStretchResult {
+    /** Whether the clip changed, or would change in a preview. `false` adds no undo entry. */
+    changed: boolean;
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** Whether this was a preview. */
+    dryRun: boolean;
+    /** The whole-clip stretch before the call: 2 = twice as long as the unstretched clip, 0.5 = half as long. */
+    previousStretch: number;
+    /** Where a clip's visible region sits on the project timeline. */
+    span: {
+        /** End as `bar.beat.tick`, counting bars and beats from 1. */
+        endMusical?: string;
+        /** End, in seconds from the project start. */
+        endSec: number;
+        /** End, in fractional ticks from the project start. */
+        endTick: number;
+        /** Start as `bar.beat.tick`, counting bars and beats from 1. */
+        startMusical?: string;
+        /** Start, in seconds from the project start. */
+        startSec: number;
+        /** Start, in fractional ticks from the project start. */
+        startTick: number;
+    };
+    /** The whole-clip stretch now: 2 = twice as long as the unstretched clip, 0.5 = half as long. */
+    stretch: number;
+    /** `WARP_EDITS_REPLACED` when Warp was off and the stretch cleared the Warp edits the clip had kept. Absent otherwise. */
+    warnings?: {
+        /** SCREAMING_SNAKE_CASE identifier, registered in the CLI's `error-codes` topic beside the error codes. */
+        code: string;
+        /** What to do about it if it was not intended. Absent where the message leaves nothing to act on. */
+        hint?: string;
+        /** What happened, composed at the warning site. */
+        message: string;
+    }[];
+}
+
+/** Arguments for `clip sync-to-project`. */
+export interface ClipSyncToProjectParams {
+    /** UUID of the target Audio clip. It needs downbeats: `clip beat-content` reports them, `tempo analyze` finds them. */
+    clipUuid: string;
+    /** `true` to answer what the sync would do and change nothing. */
+    dryRun?: boolean;
+    /** `true` to refuse with `WARP_EDITS_EXIST` when the clip has Warp edits the sync would replace. */
+    noOverwrite?: boolean;
+}
+
+/** Success payload of `clip sync-to-project`. */
+export interface ClipSyncToProjectResult {
+    /** Whether the clip changed, or would change in a preview. `false` adds no undo entry. */
+    changed: boolean;
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** Whether this was a preview. */
+    dryRun: boolean;
+    /** How many Warp markers the clip has now, one per downbeat. */
+    markerCount: number;
+    /** Where a clip's visible region sits on the project timeline. */
+    markerSpan: {
+        /** End as `bar.beat.tick`, counting bars and beats from 1. */
+        endMusical?: string;
+        /** End, in seconds from the project start. */
+        endSec: number;
+        /** End, in fractional ticks from the project start. */
+        endTick: number;
+        /** Start as `bar.beat.tick`, counting bars and beats from 1. */
+        startMusical?: string;
+        /** Start, in seconds from the project start. */
+        startSec: number;
+        /** Start, in fractional ticks from the project start. */
+        startTick: number;
+    };
+    /** Where a clip's visible region sits on the project timeline. */
+    span: {
+        /** End as `bar.beat.tick`, counting bars and beats from 1. */
+        endMusical?: string;
+        /** End, in seconds from the project start. */
+        endSec: number;
+        /** End, in fractional ticks from the project start. */
+        endTick: number;
+        /** Start as `bar.beat.tick`, counting bars and beats from 1. */
+        startMusical?: string;
+        /** Start, in seconds from the project start. */
+        startSec: number;
+        /** Start, in fractional ticks from the project start. */
+        startTick: number;
+    };
+    /** `WARP_EDITS_REPLACED` when the sync replaced Warp markers or cleared a stretch. Absent otherwise. */
+    warnings?: {
+        /** SCREAMING_SNAKE_CASE identifier, registered in the CLI's `error-codes` topic beside the error codes. */
+        code: string;
+        /** What to do about it if it was not intended. Absent where the message leaves nothing to act on. */
+        hint?: string;
+        /** What happened, composed at the warning site. */
+        message: string;
+    }[];
+}
+
+/** Arguments for `clip warp add-marker`. */
+export interface ClipWarpAddMarkerParams {
+    /** Pin what plays at this project second. */
+    atSec?: number;
+    /** Pin what plays at this project tick. Fractions allowed. */
+    atTick?: number;
+    /** UUID of the target Audio clip. Its Warp must be on. */
+    clipUuid: string;
+    /** Pin this moment of the source file, in seconds from its start, where it plays now. A beat from `clip beat-content` goes here. */
+    sourceSec?: number;
+}
+
+/** Success payload of `clip warp add-marker`. */
+export interface ClipWarpAddMarkerResult {
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** One Warp marker: a moment of the source file pinned to a position on the project timeline. */
+    marker: {
+        /** The marker's id. Unique within the clip, saved with the project, and unchanged by a move. */
+        id: number;
+        /** `tick` as `bar.beat.tick`, counting bars and beats from 1. Absent with Warp off. */
+        musical?: string;
+        /** Where that moment plays, in project seconds. Absent with Warp off. */
+        sec?: number;
+        /** The moment it pins, in seconds from the start of the source file: the axis `clip beat-content` reports beats on, whether or not the clip is reversed. Fixed once the marker exists. */
+        sourceSec: number;
+        /** Where that moment plays, in fractional project ticks. Absent with Warp off, when nothing plays there. */
+        tick?: number;
+    };
+}
+
+/** Arguments for `clip warp delete-marker`. */
+export interface ClipWarpDeleteMarkerParams {
+    /** UUID of the target Audio clip. Its Warp must be on. */
+    clipUuid: string;
+    /** Ids of the markers to delete, from `clip warp get`. */
+    markerIds: number[];
+}
+
+/** Success payload of `clip warp delete-marker`. */
+export interface ClipWarpDeleteMarkerResult {
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** Ids of the deleted markers, in the order given. */
+    deletedIds: number[];
+    /** How many markers the clip has left. */
+    markerCount: number;
+}
+
+/** Arguments for `clip warp get`. */
+export interface ClipWarpGetParams {
+    /** UUID of the target Audio clip. */
+    clipUuid: string;
+}
+
+/** Success payload of `clip warp get`. */
+export interface ClipWarpGetResult {
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** Whether Warp is on. */
+    enabled: boolean;
+    /** Content token over the warp and the clip's place on the timeline. `clip warp write` checks it. */
+    fingerprint: Fingerprint;
+    /** Number of entries in `markers`. */
+    markerCount: number;
+    /** The Warp markers, in the order they play. With Warp off, the ones the clip keeps for when it is turned on again, in source order. */
+    markers: {
+        /** The marker's id. Unique within the clip, saved with the project, and unchanged by a move. */
+        id: number;
+        /** `tick` as `bar.beat.tick`, counting bars and beats from 1. Absent with Warp off. */
+        musical?: string;
+        /** Where that moment plays, in project seconds. Absent with Warp off. */
+        sec?: number;
+        /** The moment it pins, in seconds from the start of the source file: the axis `clip beat-content` reports beats on, whether or not the clip is reversed. Fixed once the marker exists. */
+        sourceSec: number;
+        /** Where that moment plays, in fractional project ticks. Absent with Warp off, when nothing plays there. */
+        tick?: number;
+    }[];
+    /** How Warp plays a clip's audio, named for the material it suits. */
+    mode: 'general' | 'solo' | 'speech';
+    /** The whole-clip stretch: 2 = twice as long as the unstretched clip. Heard only with Warp on. */
+    stretch: number;
+}
+
+/** Arguments for `clip warp move-marker`. */
+export interface ClipWarpMoveMarkerParams {
+    /** UUID of the target Audio clip. Its Warp must be on. */
+    clipUuid: string;
+    /** How far earlier to move, in seconds, measured at the earliest named marker. */
+    earlierSec?: number;
+    /** How far earlier to move, in ticks. */
+    earlierTick?: number;
+    /** How far later to move, in seconds, measured at the earliest named marker. */
+    laterSec?: number;
+    /** How far later to move, in ticks. */
+    laterTick?: number;
+    /** Ids of the markers to move, from `clip warp get`. Several move by the same number of ticks. */
+    markerIds: number[];
+    /** Where the earliest named marker goes, in project seconds. */
+    toSec?: number;
+    /** Where the earliest named marker goes, in project ticks. The others keep their distance from it. */
+    toTick?: number;
+}
+
+/** Success payload of `clip warp move-marker`. */
+export interface ClipWarpMoveMarkerResult {
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** The named markers after the move, in the order they play. */
+    markers: {
+        /** The marker's id. Unique within the clip, saved with the project, and unchanged by a move. */
+        id: number;
+        /** `tick` as `bar.beat.tick`, counting bars and beats from 1. Absent with Warp off. */
+        musical?: string;
+        /** Where that moment plays, in project seconds. Absent with Warp off. */
+        sec?: number;
+        /** The moment it pins, in seconds from the start of the source file: the axis `clip beat-content` reports beats on, whether or not the clip is reversed. Fixed once the marker exists. */
+        sourceSec: number;
+        /** Where that moment plays, in fractional project ticks. Absent with Warp off, when nothing plays there. */
+        tick?: number;
+    }[];
+    /** How many markers moved. `0` adds no undo entry. */
+    movedCount: number;
+}
+
+/** Arguments for `clip warp reset-markers`. */
+export interface ClipWarpResetMarkersParams {
+    /** UUID of the target Audio clip. Its Warp must be on. */
+    clipUuid: string;
+}
+
+/** Success payload of `clip warp reset-markers`. */
+export interface ClipWarpResetMarkersResult {
+    /** Whether the call changed the clip. `false` adds no undo entry. */
+    changed: boolean;
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** The markers the clip has now. */
+    markers: {
+        /** The marker's id. Unique within the clip, saved with the project, and unchanged by a move. */
+        id: number;
+        /** `tick` as `bar.beat.tick`, counting bars and beats from 1. Absent with Warp off. */
+        musical?: string;
+        /** Where that moment plays, in project seconds. Absent with Warp off. */
+        sec?: number;
+        /** The moment it pins, in seconds from the start of the source file: the axis `clip beat-content` reports beats on, whether or not the clip is reversed. Fixed once the marker exists. */
+        sourceSec: number;
+        /** Where that moment plays, in fractional project ticks. Absent with Warp off, when nothing plays there. */
+        tick?: number;
+    }[];
+}
+
+/** Arguments for `clip warp set`. */
+export interface ClipWarpSetParams {
+    /** UUIDs of the target Audio clips. All of them change or none does. */
+    clipUuids: string[];
+    /** `true` to turn Warp on, `false` to turn it off. Off keeps the markers, the stretch and the mode for the next time it is on. */
+    enabled?: boolean;
+    /** How Warp plays a clip's audio, named for the material it suits. */
+    mode?: 'general' | 'solo' | 'speech';
+}
+
+/** Success payload of `clip warp set`. */
+export interface ClipWarpSetResult {
+    /** One row per clip, in the order given. */
+    clips: {
+        /** Whether the call changed this clip. */
+        changed: boolean;
+        /** UUID of the clip, with braces. */
+        clipUuid: string;
+        /** Whether Warp is now on. */
+        enabled: boolean;
+        /** How many Warp markers the clip has now. Turning Warp on for the first time adds the ones that keep the clip sounding as it did. */
+        markerCount: number;
+        /** How Warp plays a clip's audio, named for the material it suits. */
+        mode: 'general' | 'solo' | 'speech';
+        /** The whole-clip stretch: 2 = twice as long as the unstretched clip. */
+        stretch: number;
+    }[];
+    /** How many clips changed. `0` adds no undo entry. */
+    updatedCount: number;
+}
+
+/** Arguments for `clip warp set-clip-start`. */
+export interface ClipWarpSetClipStartParams {
+    /** Start on what plays at this project second. */
+    atSec?: number;
+    /** Start on what plays at this project tick. */
+    atTick?: number;
+    /** UUID of the target Audio clip. Its Warp must be on. */
+    clipUuid: string;
+    /** Start on this Warp marker. */
+    markerId?: number;
+}
+
+/** Success payload of `clip warp set-clip-start`. */
+export interface ClipWarpSetClipStartResult {
+    /** Whether the call changed the clip. `false`, for a clip that already starts there, adds no undo entry. */
+    changed: boolean;
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** One Warp marker: a moment of the source file pinned to a position on the project timeline. */
+    marker?: {
+        /** The marker's id. Unique within the clip, saved with the project, and unchanged by a move. */
+        id: number;
+        /** `tick` as `bar.beat.tick`, counting bars and beats from 1. Absent with Warp off. */
+        musical?: string;
+        /** Where that moment plays, in project seconds. Absent with Warp off. */
+        sec?: number;
+        /** The moment it pins, in seconds from the start of the source file: the axis `clip beat-content` reports beats on, whether or not the clip is reversed. Fixed once the marker exists. */
+        sourceSec: number;
+        /** Where that moment plays, in fractional project ticks. Absent with Warp off, when nothing plays there. */
+        tick?: number;
+    };
+    /** Where a clip's visible region sits on the project timeline. */
+    span: {
+        /** End as `bar.beat.tick`, counting bars and beats from 1. */
+        endMusical?: string;
+        /** End, in seconds from the project start. */
+        endSec: number;
+        /** End, in fractional ticks from the project start. */
+        endTick: number;
+        /** Start as `bar.beat.tick`, counting bars and beats from 1. */
+        startMusical?: string;
+        /** Start, in seconds from the project start. */
+        startSec: number;
+        /** Start, in fractional ticks from the project start. */
+        startTick: number;
+    };
+}
+
+/** Arguments for `clip warp write`. */
+export interface ClipWarpWriteParams {
+    /** `true` to answer what the write would do and change nothing. */
+    dryRun?: boolean;
+    /** The document `clip warp get` returns, edited. */
+    from: {
+        /** UUID of the clip. */
+        clipUuid: string;
+        /** As read. `clip warp set` changes it. */
+        enabled?: boolean;
+        /** The token of the read. The write is refused with `STALE_WRITE` when the clip's warp or place changed since. */
+        fingerprint: Fingerprint;
+        /** Ignored: the count is the length of `markers`. */
+        markerCount?: number;
+        /** The markers the clip should have, in any order. At least one. */
+        markers: {
+            /** The id of a marker the clip has. Leave it out to add a marker. */
+            id?: number;
+            /** Ignored: the position is `tick` or `sec`. */
+            musical?: string;
+            /** Where it plays, in project seconds. Read only without `tick`. */
+            sec?: number;
+            /** The moment it pins, in seconds from the start of the source file. A marker the clip has keeps the one it has. */
+            sourceSec: number;
+            /** Where it plays, in fractional project ticks. */
+            tick?: number;
+        }[];
+        /** How Warp plays a clip's audio, named for the material it suits. */
+        mode?: 'general' | 'solo' | 'speech';
+        /** As read. `clip stretch` changes it. */
+        stretch?: number;
+    };
+}
+
+/** Success payload of `clip warp write`. */
+export interface ClipWarpWriteResult {
+    /** How many markers were added. */
+    addedCount: number;
+    /** UUID of the clip, with braces. */
+    clipUuid: string;
+    /** How many markers were deleted. */
+    deletedCount: number;
+    /** Whether this was a preview. */
+    dryRun: boolean;
+    /** The markers the clip has now, or would have in a preview. All three counts at `0` add no undo entry. */
+    markers: {
+        /** The marker's id. Unique within the clip, saved with the project, and unchanged by a move. */
+        id: number;
+        /** `tick` as `bar.beat.tick`, counting bars and beats from 1. Absent with Warp off. */
+        musical?: string;
+        /** Where that moment plays, in project seconds. Absent with Warp off. */
+        sec?: number;
+        /** The moment it pins, in seconds from the start of the source file: the axis `clip beat-content` reports beats on, whether or not the clip is reversed. Fixed once the marker exists. */
+        sourceSec: number;
+        /** Where that moment plays, in fractional project ticks. Absent with Warp off, when nothing plays there. */
+        tick?: number;
+    }[];
+    /** How many markers moved. */
+    movedCount: number;
+}
+
 /** The `clip` operations, mirroring the canonical operation tree 1:1, and the subscription that reports when the subject changes. */
 export interface ClipOperations {
     /**
@@ -4121,7 +6338,7 @@ export interface ClipOperations {
      *
      * Requires the `clip.read` capability.
      */
-    beatContent(params: ClipBeatContentParams, options?: CallOptions): Promise<ClipBeatContentResult>;
+    beatContent(params?: ClipBeatContentParams, options?: CallOptions): Promise<ClipBeatContentResult>;
 
     /**
      * Collapse a time range into one clip per track, carrying notes and expression.
@@ -4187,6 +6404,13 @@ export interface ClipOperations {
     move(params: ClipMoveParams, options?: MutatingCallOptions): Promise<ClipMoveResult>;
 
     /**
+     * Set each Audio clip's gain so the peak of its whole source file lands at -3 dB. It writes the gain `clip set-gain` writes, one clip at a time, so clips keep no level relation to each other.
+     *
+     * Requires the `clip.write` capability.
+     */
+    normalize(params: ClipNormalizeParams, options?: MutatingCallOptions): Promise<ClipNormalizeResult>;
+
+    /**
      * Get note data for a Sing, Instrument, or GenericMidi clip.
      *
      * Requires the `clip.read` capability.
@@ -4208,7 +6432,7 @@ export interface ClipOperations {
     replaceContent(params: ClipReplaceContentParams, options?: PreconditionCallOptions): Promise<ClipReplaceContentResult>;
 
     /**
-     * Change a clip's start, length, or how far into its source it starts.
+     * Change a clip's start, length, or how far into its source it starts: how much of the content shows. `clip stretch` makes an Audio clip's sound longer or shorter instead.
      *
      * Requires the `clip.write` capability.
      */
@@ -4220,6 +6444,13 @@ export interface ClipOperations {
      * Requires the `clip.write` capability.
      */
     set(params: ClipSetParams, options?: MutatingCallOptions): Promise<ClipSetResult>;
+
+    /**
+     * Set, derive or clear the Analyzed BPM an Audio clip shows. A label: it changes neither the beats nor how the clip plays.
+     *
+     * Requires the `clip.write` capability.
+     */
+    setAnalyzedBpm(params: ClipSetAnalyzedBpmParams, options?: MutatingCallOptions): Promise<ClipSetAnalyzedBpmResult>;
 
     /**
      * Enable or disable clips, silencing them without deleting them.
@@ -4236,6 +6467,13 @@ export interface ClipOperations {
     setFades(params: ClipSetFadesParams, options?: MutatingCallOptions): Promise<ClipSetFadesResult>;
 
     /**
+     * Set the Formant of Audio clips, in semitones: the character of a voice, apart from its Pitch. Refused while a clip's Warp is on in the Solo or Speech Warp Mode, which play no Formant.
+     *
+     * Requires the `clip.write` capability.
+     */
+    setFormant(params: ClipSetFormantParams, options?: MutatingCallOptions): Promise<ClipSetFormantResult>;
+
+    /**
      * Set the gain of an Audio or Video clip, in decibels, within the audio-clip gain range.
      *
      * Requires the `clip.write` capability.
@@ -4250,11 +6488,95 @@ export interface ClipOperations {
     setMuted(params: ClipSetMutedParams, options?: MutatingCallOptions): Promise<ClipSetMutedResult>;
 
     /**
+     * Set the Pitch of Audio clips, in semitones. The length does not change. Refused while a clip's Warp is on in the Speech Warp Mode, which plays no Pitch.
+     *
+     * Requires the `clip.write` capability.
+     */
+    setPitch(params: ClipSetPitchParams, options?: MutatingCallOptions): Promise<ClipSetPitchResult>;
+
+    /**
+     * Play Audio clips backwards or forwards. The part of the audio a clip shows stays the same, and so does its place on the timeline.
+     *
+     * Requires the `clip.write` capability.
+     */
+    setReversed(params: ClipSetReversedParams, options?: MutatingCallOptions): Promise<ClipSetReversedResult>;
+
+    /**
      * Split a clip into two at a position inside it.
      *
      * Requires the `clip.write` capability.
      */
     split(params: ClipSplitParams, options?: MutatingCallOptions): Promise<ClipSplitResult>;
+
+    /**
+     * Make the same audio longer or shorter without changing its pitch, from 10% to 1000% of its unstretched length. Turns Warp on. `clip resize` changes how much of the audio shows instead.
+     *
+     * Requires the `clip.write` capability.
+     */
+    stretch(params: ClipStretchParams, options?: MutatingCallOptions): Promise<ClipStretchResult>;
+
+    /**
+     * Align an Audio clip to the project tempo: Warp on, one Warp marker per downbeat, each on its own bar line. It replaces the clip's Warp markers and clears its whole-clip stretch.
+     *
+     * Requires the `clip.write` capability.
+     */
+    syncToProject(params: ClipSyncToProjectParams, options?: MutatingCallOptions): Promise<ClipSyncToProjectResult>;
+
+    /**
+     * Add a Warp marker. Nothing sounds different until the marker moves.
+     *
+     * Requires the `clip.write` capability.
+     */
+    warpAddMarker(params: ClipWarpAddMarkerParams, options?: MutatingCallOptions): Promise<ClipWarpAddMarkerResult>;
+
+    /**
+     * Delete Warp markers by id.
+     *
+     * Requires the `clip.write` capability.
+     */
+    warpDeleteMarker(params: ClipWarpDeleteMarkerParams, options?: MutatingCallOptions): Promise<ClipWarpDeleteMarkerResult>;
+
+    /**
+     * Read an Audio clip's Warp: the switch, the Warp Mode, the stretch and every Warp marker.
+     *
+     * Requires the `clip.read` capability.
+     */
+    warpGet(params: ClipWarpGetParams, options?: CallOptions): Promise<ClipWarpGetResult>;
+
+    /**
+     * Move Warp markers on the timeline, retiming the audio between them and their neighbours. A marker cannot pass one that stays.
+     *
+     * Requires the `clip.write` capability.
+     */
+    warpMoveMarker(params: ClipWarpMoveMarkerParams, options?: MutatingCallOptions): Promise<ClipWarpMoveMarkerResult>;
+
+    /**
+     * Replace every Warp marker with the ones turning Warp on would plant, so the clip plays with its own timing again. The stretch and the Warp Mode stay.
+     *
+     * Requires the `clip.write` capability.
+     */
+    warpResetMarkers(params: ClipWarpResetMarkersParams, options?: MutatingCallOptions): Promise<ClipWarpResetMarkersResult>;
+
+    /**
+     * Turn Audio clips' Warp on or off, and choose the Warp Mode.
+     *
+     * Requires the `clip.write` capability.
+     */
+    warpSet(params: ClipWarpSetParams, options?: MutatingCallOptions): Promise<ClipWarpSetResult>;
+
+    /**
+     * Make a moment of the audio the clip's start. The clip keeps its place on the timeline, so the moment moves to where the clip begins; a Warp marker holds it there.
+     *
+     * Requires the `clip.write` capability.
+     */
+    warpSetClipStart(params: ClipWarpSetClipStartParams, options?: MutatingCallOptions): Promise<ClipWarpSetClipStartResult>;
+
+    /**
+     * Write an Audio clip's whole Warp marker list back after editing what `clip warp get` returned. The whole list is checked before anything changes.
+     *
+     * Requires the `clip.write` capability.
+     */
+    warpWrite(params: ClipWarpWriteParams, options?: PreconditionCallOptions): Promise<ClipWarpWriteResult>;
 
     /**
      * A clip was added, removed, moved, trimmed, renamed, muted, or recoloured.
@@ -4538,9 +6860,17 @@ export interface EditorCurrentClipResult {
     trackUuid?: string;
 }
 
+/** Arguments for `editor open`. */
+export interface EditorOpenParams {
+    /** Bring Studio and the editor to the front, taking focus from whatever app the user is in. Off by default: the editor opens in Studio without bringing Studio forward, so an agent working beside the user does not pull them out of the app they are typing in (ADR 0179 §3). */
+    focus?: boolean;
+}
+
 /** Success payload of `editor open`. */
 export interface EditorOpenResult {
-    /** True if the editor window was already visible before this call. */
+    /** Where the Clip editor is (CONTEXT.md **Docked** / **Detached**). Detached is the user's global setting, kept across projects and sessions. No Operation docks or detaches the editor: ask the user. The detach button at the right end of the Clip editor's header detaches it; closing the detached window docks it back, and so does opening a project saved with the editor closed. */
+    placement: 'docked' | 'detached';
+    /** True if the Clip editor already showed before this call (`editor status`'s `isVisible`). */
     wasAlreadyVisible: boolean;
 }
 
@@ -4558,10 +6888,12 @@ export interface EditorStatusResult {
     defaultLanguage?: string;
     /** Clip type of the active editor: Sing, Instrument, GenericMidi, Audio, or Chord. Present only when a clip is loaded. */
     editorType?: string;
-    /** Whether a pattern editor has valid content loaded. When false, every clip-context field below is absent. */
+    /** Whether the Clip editor has valid content loaded. When false, every clip-context field below is absent. */
     isAvailable: boolean;
-    /** Whether the editor window is currently shown. */
+    /** Whether the Clip editor shows. Docked, true only while the Bottom region is expanded on the Editor: false while it shows Plugins (`ui show-panel fx` switches it there) or is collapsed. Detached, true while it is open in its window, also while that window hides along with the Main window. False, with `placement` absent, before the Main window has built the editors or once it has begun tearing them down. No Operation closes the Clip editor; the user does. Docked, with the Bottom bar's Editor button or Shift+Tab. Detached, by closing its window, which docks it back. */
     isVisible: boolean;
+    /** Where the Clip editor is (CONTEXT.md **Docked** / **Detached**). Detached is the user's global setting, kept across projects and sessions. No Operation docks or detaches the editor: ask the user. The detach button at the right end of the Clip editor's header detaches it; closing the detached window docks it back, and so does opening a project saved with the editor closed. */
+    placement?: 'docked' | 'detached';
     /** Which index space `trackIndex` counts in: `arrangement`, `video`, `marker` or `chord`. Position 1 names a different track in each band (ADR 0104), so the index cannot be read without it. */
     region?: string;
     /** Articulation display names supported by the whole ensemble (the intersection over its instruments) — exactly the vocabulary every articulation argument on this surface accepts, matched case-insensitively. The live source of truth: read it rather than hardcoding names, since the server config can rename one. Empty when the track has no instrument mounted, and then no articulation can be written. Present only for Instrument clips. */
@@ -4591,21 +6923,21 @@ export interface EditorTickRangeResult {
 /** The `editor` operations, mirroring the canonical operation tree 1:1. */
 export interface EditorOperations {
     /**
-     * Read which clip is currently open in the piano-roll editor.
+     * Read which clip is currently open in the Clip editor.
      *
      * Requires the `editor.read` capability.
      */
     currentClip(options?: CallOptions): Promise<EditorCurrentClipResult>;
 
     /**
-     * Open (make visible) the piano-roll editor window.
+     * Show the Clip editor where it is. Docked, expand the Bottom region on the Editor, switching it from Plugins if they show. Detached, open its window. Either way the editor is asked to the front (see `focus`). To have it docked or detached instead, ask the user: no Operation moves it.
      *
      * Requires the `editor.write` capability.
      */
-    open(options?: MutatingCallOptions): Promise<EditorOpenResult>;
+    open(params?: EditorOpenParams, options?: MutatingCallOptions): Promise<EditorOpenResult>;
 
     /**
-     * Read editor open/closed state, visibility, and active clip id.
+     * Read whether the Clip editor has a clip loaded, whether it shows, where it is (docked or detached), and the clip it has loaded.
      *
      * Requires the `editor.read` capability.
      */
@@ -4723,7 +7055,7 @@ export interface EnsembleGetResult {
     members: {
         /** Instrument category, e.g. 'Piano'. */
         category?: string;
-        /** Member gain in dB: -50 to +20 (`EnsembleInstrumentInfo::kGainRange`), with 0 = unity and negative values attenuating. */
+        /** Member gain in dB: -50 to +20, with 0 = unity and negative values attenuating. */
         gain: number;
         /** 0-based position in the ensemble. Member 0 is the leader. */
         index: number;
@@ -4736,11 +7068,11 @@ export interface EnsembleGetResult {
         /** Ref of that instrument, in the same form `sound-source load --source` accepts. */
         ref?: string;
     }[];
-    /** Timing offset between members: a proportion of the engine's maximum doubling offset, 0 (none) to 0.3 (the maximum), default 0.08 (`EnsembleConfigInfo::kOffsetRange`). The UI calls this Offset and shows it as a percentage, 0% to 30%. It is not a time: the value scales the maximum offset rather than naming a duration. */
+    /** Timing offset between members: a proportion of the engine's maximum doubling offset, 0 (none) to 0.3 (the maximum), default 0.08. The UI calls this Offset and shows it as a percentage, 0% to 30%. It is not a time: the value scales the maximum offset rather than naming a duration. */
     offset?: number;
     /** Which index space `trackIndex` counts in: `arrangement`, the only region whose tracks this group reaches. Written out rather than implied, so a caller reading a track index anywhere on this surface reads it the same way and needs no table of which groups omit it (ADR 0129 §2). */
     region: string;
-    /** Stereo spread across the members on the UI's Spread scale: 0 to 10, default 3 (`EnsembleConfigInfo::kSpreadRange`). Not a normalized 0 to 1 width — the default alone sits above such a scale. The UI calls this Spread. */
+    /** Stereo spread across the members on the UI's Spread scale: 0 to 10, default 3. Not a normalized 0 to 1 width — the default alone sits above such a scale. The UI calls this Spread. */
     spread?: number;
     /** 0-based index of the track. */
     trackIndex: number;
@@ -4750,7 +7082,7 @@ export interface EnsembleGetResult {
 
 /** Arguments for `ensemble remove`. */
 export interface EnsembleRemoveParams {
-    /** Which member to remove. `0` is the leader and is refused. */
+    /** Which member to remove. `0` is the leader; the next member takes its place. */
     member: number;
     /** Which index space `trackIndex` counts in. Only `arrangement` can hold a track this group operates on, so that is the default and the sole accepted value; naming another is refused rather than resolved against the arrangement, which would act on an unrelated track (ADR 0129 §2). */
     region?: string;
@@ -4812,17 +7144,17 @@ export interface EnsembleReorderResult {
 
 /** Arguments for `ensemble set`. */
 export interface EnsembleSetParams {
-    /** Member gain in dB: -50 to +20 (`EnsembleInstrumentInfo::kGainRange`). Requires `member`. */
+    /** Member gain in dB: -50 to +20. Requires `member`. */
     gain?: number;
     /** Which member to configure. `0` is the leader. Omit to configure the ensemble as a whole instead. */
     member?: number;
     /** Whether to mute this member. Requires `member`. */
     mute?: boolean;
-    /** Timing offset between members: a proportion of the engine's maximum doubling offset, 0 to 0.3 (`EnsembleConfigInfo::kOffsetRange`, the bound the handler enforces), where 0.3 applies the maximum. The UI shows this as 0% to 30%. It is not a time — the value scales the maximum offset rather than naming a duration. Ensemble-level; out-of-range values are refused, not clamped. */
+    /** Timing offset between members: a proportion of the engine's maximum doubling offset, 0 to 0.3, where 0.3 applies the maximum. The UI shows this as 0% to 30%. It is not a time — the value scales the maximum offset rather than naming a duration. Ensemble-level; out-of-range values are refused, not clamped. */
     offset?: number;
     /** Which index space `trackIndex` counts in. Only `arrangement` can hold a track this group operates on, so that is the default and the sole accepted value; naming another is refused rather than resolved against the arrangement, which would act on an unrelated track (ADR 0129 §2). */
     region?: string;
-    /** Stereo spread across the members on the UI's Spread scale: 0 to 10 (`EnsembleConfigInfo::kSpreadRange`, default 3). Not a normalized 0 to 1 width. Ensemble-level; out-of-range values are refused, not clamped. */
+    /** Stereo spread across the members on the UI's Spread scale: 0 to 10, default 3. Not a normalized 0 to 1 width. Ensemble-level; out-of-range values are refused, not clamped. */
     spread?: number;
     /** 0-based index in the arrangement. */
     trackIndex?: number;
@@ -4960,6 +7292,8 @@ export interface ExportMidiParams {
     trackUuids?: string[];
     /** Carry each note's lyric into the file. **UfData only.** */
     withLyrics?: boolean;
+    /** Carry the final pitch of each Sing clip into the file: AI Pitch, User Pitch over it, and Vibrato. **UfData only**, off by default. A stretch that is not synthesized yet has only the pitch that was drawn there. */
+    withPitch?: boolean;
     /** Carry each note's syllable breakdown into the file. **UfData only.** */
     withSyllables?: boolean;
 }
@@ -5062,6 +7396,8 @@ export interface ExportOperations {
      * Render audio to a file. Launches a job.
      *
      * Requires the `export.invoke` capability.
+     *
+     * Pay-gated on `membership`: an account that does not satisfy it is refused, without a purchase prompt.
      */
     audio(params: ExportAudioParams, options?: MutatingCallOptions): Promise<ExportAudioResult>;
 
@@ -5076,6 +7412,8 @@ export interface ExportOperations {
      * Write the project's notes out as MIDI or UfData.
      *
      * Requires the `export.invoke` capability.
+     *
+     * Pay-gated on `membership`: an account that does not satisfy it is refused, without a purchase prompt.
      */
     midi(params: ExportMidiParams, options?: MutatingCallOptions): Promise<ExportMidiResult>;
 
@@ -5099,6 +7437,8 @@ export interface ExportOperations {
      * Render the composition to a video file. Launches a job.
      *
      * Requires the `export.invoke` capability.
+     *
+     * Pay-gated on `membership`: an account that does not satisfy it is refused, without a purchase prompt.
      */
     video(params: ExportVideoParams, options?: MutatingCallOptions): Promise<ExportVideoResult>;
 
@@ -5136,29 +7476,51 @@ export interface FxAddParams {
 export interface FxAddResult {
     /** One insert as every chain-shaped read and write reports it — `fx` results and the `audio-plugin slots` listing alike. */
     insert: {
-        /** Whether the insert is bypassed. Bypass and enable are separate switches on this surface because they are separate in the mixer. */
+        /** Deprecated FX insert compatibility field. The inverse of `on`. */
         bypassed: boolean;
         /** Where a mount left one plugin's editor, as the mount verbs — `fx add`, `fx insert-chain`, `fx apply-chain` — report it per plugin they mounted (ADR 0152 §5). The pair is `audio-plugin editor info`'s `open` / `parked` with the same meanings, read at the moment the mount completes. */
         editorState?: {
-            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded on the FX panel showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
+            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded in the Plugins Rack showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
             open: boolean;
             /** True when the mount left the editor PARKED: an external plugin whose track now remembers it open while the caret is on another track, so nothing is on screen for it and `audio-plugin editor open` is what shows it (ADR 0152 §2). Never true for a built-in's inline body — only a window parks. */
             parked: boolean;
         };
-        /** Whether the insert is processing. */
+        /** Whether the insert participates in the signal path and latency compensation. */
         enabled: boolean;
         /** The plugin formats an entry can be in. `native` is ACE's own built-in effect set; which of the others exist depends on the platform (no AU on Windows). An external instrument is always one of the third-party formats. */
         format?: 'native' | 'vst3' | 'vst2' | 'au';
         /** True for a loaded third-party plugin — not a built-in, not missing, not a ghost. The `fx` editor pair is not gated on this: a missing plugin reads false here and its window still opens, on the install page. */
         hasEditor?: boolean;
-        /** Instance id addressing this entry. Session-scoped: the backend re-mints it on every re-insert, including project load. */
+        /** Instance id addressing this entry. The project's own: kept across a reorder, save and reopen. */
         instanceId: string;
         /** True when the project names a plugin this machine cannot load. The slot is kept so it survives until the plugin is installed; its parameters cannot be read or written. */
         missing: boolean;
         /** The name shown for this insert: the user's rename when it has one, otherwise the plugin's own display name. */
         name: string;
+        /** The insert's On/Off switch. Off passes dry audio with latency compensated. When the insert is disabled, this reports its retained switch state. */
+        on: boolean;
         /** Name of the last-applied library preset, absent for none. */
         presetName?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
         /** 0-based position in the chain. An integer, and deliberately so: the instrument slot is never numbered among these, so a caller walking positions can only ever name a chain insert (ADR 0144 §2). */
         slot: number;
         /** Which effect this is, in the `audio-plugin list-available` namespace. */
@@ -5198,29 +7560,51 @@ export interface FxApplyChainResult {
     insertCount: number;
     /** The chain's inserts now, in signal order — every one a fresh instance, so these are the ids to address them by from here on. */
     inserts: {
-        /** Whether the insert is bypassed. Bypass and enable are separate switches on this surface because they are separate in the mixer. */
+        /** Deprecated FX insert compatibility field. The inverse of `on`. */
         bypassed: boolean;
         /** Where a mount left one plugin's editor, as the mount verbs — `fx add`, `fx insert-chain`, `fx apply-chain` — report it per plugin they mounted (ADR 0152 §5). The pair is `audio-plugin editor info`'s `open` / `parked` with the same meanings, read at the moment the mount completes. */
         editorState?: {
-            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded on the FX panel showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
+            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded in the Plugins Rack showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
             open: boolean;
             /** True when the mount left the editor PARKED: an external plugin whose track now remembers it open while the caret is on another track, so nothing is on screen for it and `audio-plugin editor open` is what shows it (ADR 0152 §2). Never true for a built-in's inline body — only a window parks. */
             parked: boolean;
         };
-        /** Whether the insert is processing. */
+        /** Whether the insert participates in the signal path and latency compensation. */
         enabled: boolean;
         /** The plugin formats an entry can be in. `native` is ACE's own built-in effect set; which of the others exist depends on the platform (no AU on Windows). An external instrument is always one of the third-party formats. */
         format?: 'native' | 'vst3' | 'vst2' | 'au';
         /** True for a loaded third-party plugin — not a built-in, not missing, not a ghost. The `fx` editor pair is not gated on this: a missing plugin reads false here and its window still opens, on the install page. */
         hasEditor?: boolean;
-        /** Instance id addressing this entry. Session-scoped: the backend re-mints it on every re-insert, including project load. */
+        /** Instance id addressing this entry. The project's own: kept across a reorder, save and reopen. */
         instanceId: string;
         /** True when the project names a plugin this machine cannot load. The slot is kept so it survives until the plugin is installed; its parameters cannot be read or written. */
         missing: boolean;
         /** The name shown for this insert: the user's rename when it has one, otherwise the plugin's own display name. */
         name: string;
+        /** The insert's On/Off switch. Off passes dry audio with latency compensated. When the insert is disabled, this reports its retained switch state. */
+        on: boolean;
         /** Name of the last-applied library preset, absent for none. */
         presetName?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
         /** 0-based position in the chain. An integer, and deliberately so: the instrument slot is never numbered among these, so a caller walking positions can only ever name a chain insert (ADR 0144 §2). */
         slot: number;
         /** Which effect this is, in the `audio-plugin list-available` namespace. */
@@ -5256,7 +7640,7 @@ export interface FxExportChainParams {
 export interface FxExportChainResult {
     /** Opaque bytes in the bulk envelope every bulk field on this surface travels in (`help curve-encoding`): `count` elements of `dtype`, base64 in `data`. A decoded byte length that disagrees with `count` is a hard reject, so a payload truncated in transit fails loudly instead of quietly applying a shorter state. Carried by the preset and FX-chain blob verbs — `audio-plugin export-preset` / `import-preset`, `get-state` / `set-state`, `fx export-chain` / `import-chain` — for the whole file, or the whole state, as one blob. What the bytes are is the operation's business and is said on each. */
     blob: TypedArrayFor<'u8'>;
-    /** How many inserts the file carries. A ghost — an insert whose plugin is not installed here — is left out, the way the FX panel's "Save as FX Chain" leaves it out: a chain file should not bake in a reference nothing can resolve. */
+    /** How many inserts the file carries. A ghost — an insert whose plugin is not installed here — is left out, the way the Rack's "Save FX Chain" leaves it out: a chain file should not bake in a reference nothing can resolve. */
     entryCount: number;
     /** The file extension the container is saved under, without the dot: `acefxchainpreset`. */
     extension: string;
@@ -5368,29 +7752,51 @@ export interface FxInsertChainResult {
     insertCount: number;
     /** The inserts that were added, in signal order — each a fresh instance, so these are the ids to address them by from here on. */
     inserted: {
-        /** Whether the insert is bypassed. Bypass and enable are separate switches on this surface because they are separate in the mixer. */
+        /** Deprecated FX insert compatibility field. The inverse of `on`. */
         bypassed: boolean;
         /** Where a mount left one plugin's editor, as the mount verbs — `fx add`, `fx insert-chain`, `fx apply-chain` — report it per plugin they mounted (ADR 0152 §5). The pair is `audio-plugin editor info`'s `open` / `parked` with the same meanings, read at the moment the mount completes. */
         editorState?: {
-            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded on the FX panel showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
+            /** True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded in the Plugins Rack showing its chain. False for a missing or ghost plugin, which has nothing behind it to show. */
             open: boolean;
             /** True when the mount left the editor PARKED: an external plugin whose track now remembers it open while the caret is on another track, so nothing is on screen for it and `audio-plugin editor open` is what shows it (ADR 0152 §2). Never true for a built-in's inline body — only a window parks. */
             parked: boolean;
         };
-        /** Whether the insert is processing. */
+        /** Whether the insert participates in the signal path and latency compensation. */
         enabled: boolean;
         /** The plugin formats an entry can be in. `native` is ACE's own built-in effect set; which of the others exist depends on the platform (no AU on Windows). An external instrument is always one of the third-party formats. */
         format?: 'native' | 'vst3' | 'vst2' | 'au';
         /** True for a loaded third-party plugin — not a built-in, not missing, not a ghost. The `fx` editor pair is not gated on this: a missing plugin reads false here and its window still opens, on the install page. */
         hasEditor?: boolean;
-        /** Instance id addressing this entry. Session-scoped: the backend re-mints it on every re-insert, including project load. */
+        /** Instance id addressing this entry. The project's own: kept across a reorder, save and reopen. */
         instanceId: string;
         /** True when the project names a plugin this machine cannot load. The slot is kept so it survives until the plugin is installed; its parameters cannot be read or written. */
         missing: boolean;
         /** The name shown for this insert: the user's rename when it has one, otherwise the plugin's own display name. */
         name: string;
+        /** The insert's On/Off switch. Off passes dry audio with latency compensated. When the insert is disabled, this reports its retained switch state. */
+        on: boolean;
         /** Name of the last-applied library preset, absent for none. */
         presetName?: string;
+        /** A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output. */
+        sidechain?: {
+            /** False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused. */
+            editable: boolean;
+            /** Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input. */
+            enabled: boolean;
+            /** Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end. */
+            gainDb: number;
+            /** The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129). */
+            source?: {
+                /** The track's name. */
+                name: string;
+                /** Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track. */
+                region?: string;
+                /** 0-based position of the track in `region`. Absent with `region` when the project cannot place the track. */
+                trackIndex?: number;
+                /** Track UUID in braces format: the handle `sourceTrackUuid` takes back. */
+                trackUuid: string;
+            };
+        };
         /** 0-based position in the chain. An integer, and deliberately so: the instrument slot is never numbered among these, so a caller walking positions can only ever name a chain insert (ADR 0144 §2). */
         slot: number;
         /** Which effect this is, in the `audio-plugin list-available` namespace. */
@@ -5591,7 +7997,7 @@ export interface FxSaveChainResult {
 
 /** Arguments for `fx set-room`. */
 export interface FxSetRoomParams {
-    /** Turn the Room Effect on or off. */
+    /** Turn the Room Effect on or off; on is a Unison's only (see `fx set-room`). */
     enabled?: boolean;
     /** Left/right position in metres, 0 at the centre. Must be given with `positionY`. */
     positionX?: number;
@@ -5667,7 +8073,7 @@ export interface FxOperations {
     importChain(params: FxImportChainParams, options?: MutatingCallOptions): Promise<FxImportChainResult>;
 
     /**
-     * Insert a saved chain into a track's chain at a slot, the way dropping one onto the FX panel does: the inserts already there stay, the saved inserts arrive as fresh instances carrying their saved state. One undo step.
+     * Insert a saved chain into a track's chain at a slot, the way picking one in the FX Library does: the inserts already there stay, the saved inserts arrive as fresh instances carrying their saved state. One undo step.
      *
      * Requires the `audioplugin.write` capability.
      */
@@ -5735,11 +8141,11 @@ export interface GenerativeAddALayerParams {
     lyrics?: string;
     /** Style notes for the layer, on top of what the arrangement already implies. Accepted by every `soundType`. */
     prompt?: string;
-    /** What an Add-a-Layer call generates — the panel's own fifteen choices. Which of the three content parameters each accepts is fixed per type and mirrors `AddALayerTypeHelper::toConfig`, which is what greys the panel's fields in and out: - `prompt` (styles): every type. - `lyrics`: `song-track`, `vocals`, `backing-vocals` — the three that sing. - `instrument`: `custom` alone, which is what makes it custom. Passing one to a type that does not take it is an error rather than a silent drop, because the layer that came back would not be the layer that was asked for. */
+    /** What an Add-a-Layer call generates — the panel's own fifteen choices. Which of the three content parameters each accepts is fixed per type, and matches which of the panel's fields are enabled for it: - `prompt` (styles): every type. - `lyrics`: `song-track`, `vocals`, `backing-vocals` — the three that sing. - `instrument`: `custom` alone, which is what makes it custom. Passing one to a type that does not take it is an error rather than a silent drop, because the layer that came back would not be the layer that was asked for. */
     soundType?: 'instrumental' | 'song-track' | 'drums' | 'bass' | 'guitar' | 'keyboard' | 'percussion' | 'strings' | 'synth' | 'fx' | 'brass' | 'woodwinds' | 'vocals' | 'backing-vocals' | 'custom';
     /** Where the generated clip ends (exclusive), in ticks. */
     to: number;
-    /** The Audio track the generated clip lands on, by id. */
+    /** The track the generated clip lands on, by id. Any arrangement track: it is prepared for Audio as the panel prepares its row, so a track with a clip under the range gets an Audio row inserted above it, and the reply's `trackUuid` names the row the layer lands on. */
     trackUuid: string;
 }
 
@@ -5765,9 +8171,11 @@ export interface GenerativeAddALayerResult {
 export interface GenerativeInspireMeParams {
     /** Generate without vocals. **Idea mode only** — lyrics mode has lyrics to sing, so an instrumental would contradict the request. */
     instrumental?: boolean;
-    /** Lyrics to sing. Passing this selects lyrics mode. */
+    /** Lyrics to sing. **Lyrics mode only.** */
     lyrics?: string;
-    /** What to generate. Idea mode without `lyrics`; the style with it. */
+    /** Which Inspire Me tab a launch is — the panel's two tabs, which decide the request whatever text is filled in. */
+    mode: 'idea' | 'lyrics';
+    /** The brief in `idea` mode; the style in `lyrics` mode. */
     prompt?: string;
     /** Title for the generated song. **Lyrics mode only** — idea mode derives its own title. Omit for the derived title (the opening of the lyrics, or the style prefixed with "(Instrumental)"). */
     title?: string;
@@ -5787,6 +8195,12 @@ export interface GenerativeInspireMeResult {
     streamingCapable?: boolean;
 }
 
+/** Arguments for `generative inspire-me history delete`. */
+export interface GenerativeInspireMeHistoryDeleteParams {
+    /** The durable result id to delete, `task_id:audio_id`, as the read that listed the audio reports it. The generation it belongs to must sit in the pages read this session: the server deletes by the generation's listing row id, which only a listing carries. */
+    resultId: string;
+}
+
 /** Arguments for `generative inspire-me history get`. */
 export interface GenerativeInspireMeHistoryGetParams {
     /** The generation's task id, as `history list` reports it — the first half of every result id. */
@@ -5795,7 +8209,7 @@ export interface GenerativeInspireMeHistoryGetParams {
 
 /** Success payload of `generative inspire-me history get`. */
 export interface GenerativeInspireMeHistoryGetResult {
-    /** One generation in the history: the row the panels show, with each finished audio carrying its result id and local state. */
+    /** One generation in a generated-results listing — the account history, or one session's results — with each finished audio carrying its result id and local state. */
     generation?: {
         /** The finished audios. */
         audios: {
@@ -5820,7 +8234,7 @@ export interface GenerativeInspireMeHistoryGetResult {
         taskId: string;
         title: string;
     };
-    /** Whether the page a history read answers is the fetched one. */
+    /** Whether the page a generated-results read answers is the fetched one. Shared by every paged read here — the account history, the sessions list, one session's results — because they share the poll contract. */
     status: 'warming' | 'ready';
 }
 
@@ -5865,9 +8279,9 @@ export interface GenerativeInspireMeHistoryListResult {
     page: number;
     /** The page size this answer names (echoed from the request). */
     pageSize: number;
-    /** Whether the page a history read answers is the fetched one. */
+    /** Whether the page a generated-results read answers is the fetched one. Shared by every paged read here — the account history, the sessions list, one session's results — because they share the poll contract. */
     status: 'warming' | 'ready';
-    /** Every row the account holds, as the server reported. 0 while nothing has been fetched yet. */
+    /** Every row the listing spans — the account's whole history, or the one session's results that `results list` filters to — as the server reported. 0 while nothing has been fetched yet. */
     total: number;
 }
 
@@ -5911,7 +8325,7 @@ export interface GenerativeMusicEnhancerHistoryGetParams {
 
 /** Success payload of `generative music-enhancer history get`. */
 export interface GenerativeMusicEnhancerHistoryGetResult {
-    /** One generation in the history: the row the panels show, with each finished audio carrying its result id and local state. */
+    /** One generation in a generated-results listing — the account history, or one session's results — with each finished audio carrying its result id and local state. */
     generation?: {
         /** The finished audios. */
         audios: {
@@ -5936,7 +8350,7 @@ export interface GenerativeMusicEnhancerHistoryGetResult {
         taskId: string;
         title: string;
     };
-    /** Whether the page a history read answers is the fetched one. */
+    /** Whether the page a generated-results read answers is the fetched one. Shared by every paged read here — the account history, the sessions list, one session's results — because they share the poll contract. */
     status: 'warming' | 'ready';
 }
 
@@ -5981,22 +8395,489 @@ export interface GenerativeMusicEnhancerHistoryListResult {
     page: number;
     /** The page size this answer names (echoed from the request). */
     pageSize: number;
-    /** Whether the page a history read answers is the fetched one. */
+    /** Whether the page a generated-results read answers is the fetched one. Shared by every paged read here — the account history, the sessions list, one session's results — because they share the poll contract. */
     status: 'warming' | 'ready';
-    /** Every row the account holds, as the server reported. 0 while nothing has been fetched yet. */
+    /** Every row the listing spans — the account's whole history, or the one session's results that `results list` filters to — as the server reported. 0 while nothing has been fetched yet. */
     total: number;
+}
+
+/** Arguments for `generative music-enhancer results delete`. */
+export interface GenerativeMusicEnhancerResultsDeleteParams {
+    /** The durable result id to delete, `task_id:audio_id`, as the read that listed the audio reports it. The generation it belongs to must sit in the pages read this session: the server deletes by the generation's listing row id, which only a listing carries. */
+    resultId: string;
+}
+
+/** Arguments for `generative music-enhancer results list`. */
+export interface GenerativeMusicEnhancerResultsListParams {
+    /** 1-based page. Default 1, the newest results. */
+    page?: number;
+    /** Rows per page, 1..50. Default 10, the panel's own page size. */
+    pageSize?: number;
+    /** Drop the cached page window for this session and re-read. Off by default. */
+    refresh?: boolean;
+    /** The session's task id, as `sessions list` reports it. Required: the Result list is always one session's, exactly as in the panel. */
+    session: string;
+}
+
+/** Success payload of `generative music-enhancer results list`. */
+export interface GenerativeMusicEnhancerResultsListResult {
+    /** The requested page's generations, newest first. Empty while `status` is `warming`. */
+    generations: {
+        /** The finished audios. */
+        audios: {
+            /** Audio length in seconds. */
+            duration: number;
+            /** The downloaded file, present exactly when `state` is `local-ready`. */
+            localPath?: string;
+            /** The durable result id, `task_id:audio_id` — the same id `job place`, `job download` and `job discard-result` take, and the same id `job results` reports when this session's job produced the audio. */
+            resultId: string;
+            /** Where one history audio stands ON THIS MACHINE — the answer to "can it be placed now, or does it need fetching first". The generation-level word for "still producing" is `HistoryGenerationStatus::generating`; this is the per-audio view. */
+            state: 'streaming' | 'need-download' | 'downloading' | 'local-ready';
+        }[];
+        /** Audios still being produced; present only while `status` is `generating`. These have no result id yet — a generating slot is not addressable until its audio id exists. */
+        generatingNum?: number;
+        /** The generation row's server id. */
+        id: number;
+        lyrics: string;
+        /** How far one history generation has settled, as the server reports it. */
+        status: 'generating' | 'succeeded' | 'failed';
+        tags: string;
+        /** The task id — the generation half of every result id here, and the key `history get` takes. */
+        taskId: string;
+        title: string;
+    }[];
+    /** The page this answer names (echoed from the request). */
+    page: number;
+    /** The page size this answer names (echoed from the request). */
+    pageSize: number;
+    /** Whether the page a generated-results read answers is the fetched one. Shared by every paged read here — the account history, the sessions list, one session's results — because they share the poll contract. */
+    status: 'warming' | 'ready';
+    /** Every row the listing spans — the account's whole history, or the one session's results that `results list` filters to — as the server reported. 0 while nothing has been fetched yet. */
+    total: number;
+}
+
+/** Arguments for `generative music-enhancer results rename`. */
+export interface GenerativeMusicEnhancerResultsRenameParams {
+    /** New title. The API renames the generation, so every audio beneath it shares the name. */
+    newName: string;
+    /** The generation's task id, as `results list` reports it — the first half of every result id under it. */
+    taskId: string;
+}
+
+/** Arguments for `generative music-enhancer sessions delete`. */
+export interface GenerativeMusicEnhancerSessionsDeleteParams {
+    /** The session's task id (`analysis_task_id`), as `sessions list` reports it. The session must not be analyzing: the panel offers no delete on such a row. */
+    taskId: string;
+}
+
+/** Arguments for `generative music-enhancer sessions list`. */
+export interface GenerativeMusicEnhancerSessionsListParams {
+    /** 1-based page. Default 1, the newest sessions. */
+    page?: number;
+    /** Rows per page, 1..50. Default 10, the history reads' page size — the Sessions panel pages at its own size, not this one. */
+    pageSize?: number;
+    /** Drop the cached window and re-read from the server. Off by default; pass it to see a session that landed after the last read. */
+    refresh?: boolean;
+}
+
+/** Success payload of `generative music-enhancer sessions list`. */
+export interface GenerativeMusicEnhancerSessionsListResult {
+    /** The page this answer names (echoed from the request). */
+    page: number;
+    /** The page size this answer names (echoed from the request). */
+    pageSize: number;
+    /** The requested page's sessions, newest first. Empty while `status` is `warming`. */
+    sessions: {
+        /** The analyzed source audio's url, when the row carries one. */
+        audioUrl?: string;
+        /** The analyzed tempo, as the server sends it. */
+        bpm?: string;
+        /** Whether the analysis matched the source's tempo. Always reported: the server's row defaults a missing flag to off, so the field always has a definite value. */
+        enableBeat: boolean;
+        /** The session row's server id. */
+        id: number;
+        /** What the analysis transcribed from the source, if anything. */
+        lyrics: string;
+        /** How far one Music Enhancer session's analysis has settled, as the server reports it. */
+        status: 'analyzing' | 'ready' | 'failed';
+        /** What the analysis inferred, before the user edits them. */
+        tags: string;
+        /** The analysis task id — the session's durable name, the key `results list` filters on and `sessions rename` takes. */
+        taskId: string;
+        title: string;
+    }[];
+    /** Whether the page a generated-results read answers is the fetched one. Shared by every paged read here — the account history, the sessions list, one session's results — because they share the poll contract. */
+    status: 'warming' | 'ready';
+    /** Every session the account holds, as the server reported. 0 while nothing has been fetched yet. */
+    total: number;
+}
+
+/** Arguments for `generative music-enhancer sessions rename`. */
+export interface GenerativeMusicEnhancerSessionsRenameParams {
+    /** New title. */
+    newName: string;
+    /** The session's task id (`analysis_task_id`), as `sessions list` reports it, and the key `results list` filters on. */
+    taskId: string;
+}
+
+/** Arguments for `generative sound-generator`. */
+export interface GenerativeSoundGeneratorParams {
+    /** Validate everything, price the call, and open no job. Default false. Refused together with `--wait`: a dry run has no job to wait on. */
+    dryRun?: boolean;
+    /** Where the generated clip starts, in ticks. */
+    from: number;
+    /** Loop the generated sound seamlessly. Default false. **ElevenLabs only**. */
+    loop?: boolean;
+    /** Loudness multiplier, 0.5 to 2.0. Default 1.0 — the number the panel's slider shows. Mapped to the wire's -50..100 as `(x - 1) * 100`. **SeedAudio only**. */
+    loudness?: number;
+    /** Which Sound Generator model a launch uses — the panel's model selector. The model is a parameter and never inferred: each owns its own duration window, parameter set and price lane, so choosing one is choosing what can be asked for and what it costs. */
+    model?: 'seedaudio' | 'elevenlabs';
+    /** Transpose the generated sound, -12 to 12 semitones. Default 0. **SeedAudio only**. Named `pitchOffset` rather than `pitch` on purpose: the CLI/MCP surface's `pitch` family means an absolute MIDI pitch (`pitch_notation` translates it, `Semitone`), and this is a semitone delta — the panel's Pitch slider, which shows `+ N` / `- N`. The CLI spells the flag `--pitch`; the wire key says which kind of number it is. */
+    pitchOffset?: number;
+    /** What to generate ("rain on a tin roof, distant thunder"). On the SeedAudio model the prompt may mention references as `\@Audio1` .. `\@Audio3`, by position in `references`; a mention of a slot the call does not fill is refused. The assembled SeedAudio prompt (this text plus the panel's duration suffix) is bounded at the panel's 3000 characters. */
+    prompt: string;
+    /** How strongly the prompt steers the model, 0 to 100. Default 100. **ElevenLabs only**. */
+    promptInfluence?: number;
+    /** Reference audios, in order — the order **is** the `\@AudioN` numbering. **SeedAudio only**, and at most three (the panel's slot count). Each entry is a file or an arrangement region, in any mix. */
+    references?: {
+        /** Start tick of the arrangement region to render. **The region form**, which is `from` / `to` / `verticalSelection` together. */
+        from?: number;
+        /** Path to a local audio file. **The file form** (one of the two). */
+        path?: string;
+        /** End tick (exclusive) of the arrangement region to render. **The region form**, with `from` beside it; `to` must be after `from` and the range must fall inside the 1 to 30 second reference window. */
+        to?: number;
+        /** How a write names the vertical band it wants selected: the resolved region-local ends, or the raw view rows. One form per call. Two optional groups rather than a required band, because a caller should not have to compute the addressing it did not use. Both ends of whichever form is given are required, and every bound is inclusive, as on the read side. The resolved form is what the rest of this surface speaks, and is the one to reach for. The raw form is here for a caller that already holds screen geometry — it is not a shortcut for "I did not want to look up the region", because a raw row means nothing without knowing the view's layout. */
+        verticalSelection?: {
+            /** Inclusive 0-based position of that end within `beginRegion`. Required with `endIndex`: one end is half a band. */
+            beginIndex?: number;
+            /** Which index space `beginIndex` counts in. Defaults to `arrangement` when omitted, as an unqualified index does everywhere a track is addressed (ADR 0129 §1) — so a band wholly inside the arrangement names two indices and nothing else. Each end defaults on its own: a drag out of the video band into the arrangement gives `beginRegion` and lets the other end take the default. */
+            beginRegion?: string;
+            /** Inclusive 0-based position of that end within `endRegion`. Required with `beginIndex`. */
+            endIndex?: number;
+            /** Which index space `endIndex` counts in. Defaults to `arrangement`, as `beginRegion` does. */
+            endRegion?: string;
+            /** Inclusive first row of the band, in the view's row space. Required with `rawEnd`, and refused alongside the resolved form. */
+            rawBegin?: number;
+            /** Inclusive last row of the band, in the view's row space. */
+            rawEnd?: number;
+        };
+    }[];
+    /** Where the generated clip ends (exclusive), in ticks. This is what fixes the generation's length. */
+    to: number;
+    /** The Audio track the generated clip lands on, by id. */
+    trackUuid: string;
+}
+
+/** Success payload of `generative sound-generator`. */
+export interface GenerativeSoundGeneratorResult {
+    /** Whether `job cancel` will be honored for this job. */
+    cancellable: boolean;
+    /** How this class delivers results. Always "direct" here: the result auto-places as one attributed undo entry. */
+    delivery: string;
+    /** Whether this answer came from a dry run. */
+    dryRun: boolean;
+    /** What one Sound Generator call costs — the panel's own credit estimate, the same arithmetic its Generate action pre-checks with. */
+    estimate: {
+        /** Credits the call costs, after the server's rounding rule. Absent only when the pricing table has not landed yet on a real launch, which the conservative preflight lets through; a dry run waits for the table, so the field is present there. */
+        cost?: number;
+        /** Which Sound Generator model a launch uses — the panel's model selector. The model is a parameter and never inferred: each owns its own duration window, parameter set and price lane, so choosing one is choosing what can be asked for and what it costs. */
+        model: 'seedaudio' | 'elevenlabs';
+        /** How many of them: the target range's duration in seconds, the figure the request's `duration_sec` and the prompt's duration suffix use. */
+        quantity: number;
+        /** What the cost is counted in — always "second" for this tool. */
+        unit: string;
+    };
+    /** Tick position the placed clip will start at. */
+    from?: number;
+    /** The job class: "sound-generator". */
+    jobClass: string;
+    /** The launched job's id. Absent on a dry run, which opens no job. When present it is the handle `job get` / `job wait` / `job cancel` take. */
+    jobId?: string;
+    /** Tick position the placed clip will end at (exclusive). The range is the requested duration, which is also the provisional extent of the placement: the clip that lands may be shorter or longer, exactly as in the panel. */
+    to?: number;
+    /** The track the result will be placed on, as a braced UUID. With arrangement-region references the target is prepared only once their renders land, so when this track holds a clip in the range the result lands on a new row inserted above it instead. */
+    trackUuid: string;
+}
+
+/** Arguments for `generative sound-generator examples`. */
+export interface GenerativeSoundGeneratorExamplesParams {
+    /** Which Sound Generator model a launch uses — the panel's model selector. The model is a parameter and never inferred: each owns its own duration window, parameter set and price lane, so choosing one is choosing what can be asked for and what it costs. */
+    model?: 'seedaudio' | 'elevenlabs';
+}
+
+/** Success payload of `generative sound-generator examples`. */
+export interface GenerativeSoundGeneratorExamplesResult {
+    count: number;
+    /** Every example the server configures for the model, in the table's order — whole and unshuffled, so the pool a caller offers is the pool the panel draws from. Empty while `status` is `warming`. */
+    examples: {
+        displayName: string;
+        prompt: string;
+    }[];
+    /** Which Sound Generator model a launch uses — the panel's model selector. The model is a parameter and never inferred: each owns its own duration window, parameter set and price lane, so choosing one is choosing what can be asked for and what it costs. */
+    model: 'seedaudio' | 'elevenlabs';
+    /** Whether an example listing is the fetched pool. The pool is a server-configured table fetched once per session, so a listing in a settled session is `ready`. A fetch still in flight — or one the network lost — leaves it empty, and an empty list is then "ask again", not "the server offers no examples". Saying which is what keeps a caller from drawing the wrong conclusion from zero rows. */
+    status: 'ready' | 'warming';
+}
+
+/** Arguments for `generative speech-generator`. */
+export interface GenerativeSpeechGeneratorParams {
+    /** The tick the clip starts at — the panel's Insert-at, which is wherever the playhead sits. The launch clears the model's provisional range on the track from here. */
+    at: number;
+    /** The dialogue to speak, in order — one entry per turn. At least one turn, at most four distinct voices, and all texts together at most 2000 characters. **ElevenLabs only, and required there.** */
+    dialogue?: {
+        /** What it says. Turns whose text trims to nothing are pruned from what is sent, so an empty one is refused rather than billed for nothing. */
+        text: string;
+        /** The library voice that speaks this turn, by id. */
+        voiceId: string;
+    }[];
+    /** Validate everything, price the call, and open no job. Default false. Refused together with `--wait`: a dry run has no job to wait on. */
+    dryRun?: boolean;
+    /** Loudness multiplier, 0.5 to 2.0. Default 1.0 — the number the panel's Loudness slider shows. **SeedAudio only.** */
+    loudness?: number;
+    /** Which Speech Generator model a call addresses — the panel's model selector, and the two providers a voice-library read names. A parameter and never inferred, as on the Sound Generator: the two share nothing — each owns its own parameter set, its own price lane, its own speaking machine and its own voice catalog — so choosing one is choosing what can be asked for, what it costs and which library answers. */
+    model?: 'seedaudio' | 'elevenlabs';
+    /** Transpose the voice, -12 to 12 semitones. Default 0. **SeedAudio only.** Named `pitchOffset` rather than `pitch` for the same reason as the Sound Generator's: this surface's `pitch` family means an absolute MIDI pitch (`pitch_notation` translates it), and this is a semitone delta — the panel's Pitch slider, which shows `+ N` / `- N`. The CLI spells the flag `--pitch`; the wire key says which kind of number it is. */
+    pitchOffset?: number;
+    /** The text to speak. **SeedAudio only, and required there.** `\@Name` / `\@key` mentions name the declared speakers; the script and the speakers' describe-voice preamble together are bounded at the panel's 3000 characters. An `\@` run that names no declared speaker is spoken as literal text and reported in the result's `warnings`; a mention of a name two speakers share is refused, because the reply could not be the one that was asked for. */
+    script?: string;
+    /** The speakers this script uses, in reference-slot order — up to three, and optional: with none the script is spoken by the model's own voice. **SeedAudio only.** */
+    speakers?: {
+        /** A voice described in words ("a low, gravelly old man's voice"), which the model speaks by name. **One of the three voice forms.** At most 300 characters, and not blank. */
+        description?: string;
+        /** Mention key, for a name shared by several speakers. A name only one speaker declares may be mentioned by the name itself. */
+        key?: string;
+        /** Display name — the card's title, and what a `\@Name` mention matches. At most 50 characters, and not blank. */
+        name: string;
+        /** One reference audio for the SeedAudio model: a local audio **file**, or a **region** of the arrangement. An entry names exactly one of the two — `path`, or `from` / `to` beside a `verticalSelection` band — and naming both or neither is refused rather than guessed at. The **file** is validated at launch with the panel's own upload rules: 1 to 30 seconds, at most 10 MB, and a format the panel's upload accepts (mp3 / ogg / opus / pcm / wav). A failing file is refused `INVALID_ARG` naming the file and the rule, before any credit-charged work. The **region** is the panel's time range crossed with one vertical band, in the `selection set` vocabulary: the band in exactly one of its two forms (resolved region and index pairs, or raw rows), refused rather than guessed when both or neither are given. It is rendered at launch, dialog-free, through the panel's one-shot 48 kHz temp-file bounce — 1 to 30 seconds, the same bounds the file form is held to — and never enters the timeline; the producer then reads the rendered file exactly as it reads an uploaded one. Regions are rendered before the target range is prepared, so a reference may overlap the target. A render that fails after the launch ends that job as a cancelled one, the way a failed context render ends an `add-a-layer` job. At most three entries per launch, matching the panel's slot count; the entry's position is its `\@AudioN` ordinal, whichever form it took. */
+        reference?: {
+            /** Start tick of the arrangement region to render. **The region form**, which is `from` / `to` / `verticalSelection` together. */
+            from?: number;
+            /** Path to a local audio file. **The file form** (one of the two). */
+            path?: string;
+            /** End tick (exclusive) of the arrangement region to render. **The region form**, with `from` beside it; `to` must be after `from` and the range must fall inside the 1 to 30 second reference window. */
+            to?: number;
+            /** How a write names the vertical band it wants selected: the resolved region-local ends, or the raw view rows. One form per call. Two optional groups rather than a required band, because a caller should not have to compute the addressing it did not use. Both ends of whichever form is given are required, and every bound is inclusive, as on the read side. The resolved form is what the rest of this surface speaks, and is the one to reach for. The raw form is here for a caller that already holds screen geometry — it is not a shortcut for "I did not want to look up the region", because a raw row means nothing without knowing the view's layout. */
+            verticalSelection?: {
+                /** Inclusive 0-based position of that end within `beginRegion`. Required with `endIndex`: one end is half a band. */
+                beginIndex?: number;
+                /** Which index space `beginIndex` counts in. Defaults to `arrangement` when omitted, as an unqualified index does everywhere a track is addressed (ADR 0129 §1) — so a band wholly inside the arrangement names two indices and nothing else. Each end defaults on its own: a drag out of the video band into the arrangement gives `beginRegion` and lets the other end take the default. */
+                beginRegion?: string;
+                /** Inclusive 0-based position of that end within `endRegion`. Required with `beginIndex`. */
+                endIndex?: number;
+                /** Which index space `endIndex` counts in. Defaults to `arrangement`, as `beginRegion` does. */
+                endRegion?: string;
+                /** Inclusive first row of the band, in the view's row space. Required with `rawEnd`, and refused alongside the resolved form. */
+                rawBegin?: number;
+                /** Inclusive last row of the band, in the view's row space. */
+                rawEnd?: number;
+            };
+        };
+        /** A pre-made library voice id, from the Speech Generator's voice library. **One of the three voice forms.** */
+        voiceId?: string;
+    }[];
+    /** Speaking-speed multiplier, 0.5 to 2.0. Default 1.0 — the number the panel's Speed slider shows. **SeedAudio only.** */
+    speed?: number;
+    /** How stable the delivery is, 0.0 to 1.0. Default 0.5, passed to the model as-is. **ElevenLabs only.** */
+    stability?: number;
+    /** The Audio track the generated clip lands on, by id. */
+    trackUuid: string;
+}
+
+/** Success payload of `generative speech-generator`. */
+export interface GenerativeSpeechGeneratorResult {
+    /** Whether `job cancel` will be honored for this job. */
+    cancellable: boolean;
+    /** How this class delivers results. Always "direct" here: the result auto-places as one attributed undo entry. */
+    delivery: string;
+    /** Whether this answer came from a dry run. */
+    dryRun: boolean;
+    /** What one Speech Generator call costs — the panel's own credit estimate, the same arithmetic its Generate action pre-checks with. */
+    estimate: {
+        /** Credits the call costs, after the server's rounding rule. Absent when the pricing table has not landed yet — or has no lane for this model — on a real launch, which the conservative preflight lets through; a dry run waits for the table, so the field is present there. */
+        cost?: number;
+        /** Which Speech Generator model a call addresses — the panel's model selector, and the two providers a voice-library read names. A parameter and never inferred, as on the Sound Generator: the two share nothing — each owns its own parameter set, its own price lane, its own speaking machine and its own voice catalog — so choosing one is choosing what can be asked for, what it costs and which library answers. */
+        model: 'seedaudio' | 'elevenlabs';
+        /** How many of them: the characters of what is actually sent — the assembled SeedAudio prompt, or the sum of the dialogue's texts, which is what the server bills (doc §6). */
+        quantity: number;
+        /** What the cost is counted in — always "character" for this tool. */
+        unit: string;
+    };
+    /** Tick position the placed clip will start at — the requested `at`. */
+    from?: number;
+    /** The job class: "speech-generator". */
+    jobClass: string;
+    /** The launched job's id. Absent on a dry run, which opens no job. When present it is the handle `job get` / `job wait` / `job cancel` take. */
+    jobId?: string;
+    /** Tick position the provisional range ends at (exclusive). This is the panel's estimate of how long the speech will take, rounded into the project's grid; the clip that lands has its own real length. */
+    to?: number;
+    /** The track the result will be placed on, as a braced UUID. With arrangement-region references the target is prepared only once their renders land, so when this track holds a clip in the range the result lands on a new row inserted above it instead. */
+    trackUuid: string;
+    /** What the call did differently from what was asked, when anything. The one today is `SPEECH_MENTION_UNMATCHED`: an `\@` run in `script` matched no declared speaker, so it was spoken as literal text. */
+    warnings?: {
+        /** SCREAMING_SNAKE_CASE identifier, registered in the CLI's `error-codes` topic beside the error codes. */
+        code: string;
+        /** What to do about it if it was not intended. Absent where the message leaves nothing to act on. */
+        hint?: string;
+        /** What happened, composed at the warning site. */
+        message: string;
+    }[];
+}
+
+/** Arguments for `generative speech-generator voices list`. */
+export interface GenerativeSpeechGeneratorVoicesListParams {
+    /** **ElevenLabs only.** One of `accent`'s values. */
+    accent?: string;
+    /** **ElevenLabs only.** One of `age`'s values. */
+    age?: string;
+    /** **ElevenLabs only.** One of `category`'s values. */
+    category?: string;
+    /** One of `gender`'s values, on both providers. */
+    gender?: string;
+    /** One of `language`'s values, on both providers. */
+    language?: string;
+    /** **ElevenLabs only.** Which page to read, 0-based. Defaults to 0, the first page. **SeedAudio answers whole and refuses a page** — there is nothing to page through. */
+    page?: number;
+    /** **ElevenLabs only.** How many voices one page holds, 1 to 100. Defaults to 30, the page size the panel's picker reads at. The cap is this surface's own: one call must stay bounded, and the panel never asks for more than one page's worth at a time either. **SeedAudio answers whole and refuses a page size.** */
+    pageSize?: number;
+    /** Which Speech Generator model a call addresses — the panel's model selector, and the two providers a voice-library read names. A parameter and never inferred, as on the Sound Generator: the two share nothing — each owns its own parameter set, its own price lane, its own speaking machine and its own voice catalog — so choosing one is choosing what can be asked for, what it costs and which library answers. */
+    provider?: 'seedaudio' | 'elevenlabs';
+    /** **SeedAudio only.** One of `scenario`'s values. */
+    scenario?: string;
+    /** What the provider's search matches. SeedAudio's is fuzzy over style / description / accent; ElevenLabs' matches names and descriptions. */
+    search?: string;
+    /** **ElevenLabs only.** One of `style`'s values: a one-word tone tag. */
+    style?: string;
+    /** **ElevenLabs only.** One of `use_case`'s values. */
+    useCase?: string;
+}
+
+/** Success payload of `generative speech-generator voices list`. */
+export interface GenerativeSpeechGeneratorVoicesListResult {
+    /** How many voices this answer carries. */
+    count: number;
+    /** Why the listing is empty, when it is empty because the fetch did not land: `Timeout` (the wait expired) or `FetchFailed` (the fetch answered an error). Both mean "ask again". Absent on a normal answer, including an empty one the server really answered — read it before concluding anything from zero rows. */
+    error?: string;
+    /** **ElevenLabs only.** Whether another page exists after this one. */
+    hasMore?: boolean;
+    /** **ElevenLabs only.** The page `hasMore` points at. Absent when there is none. */
+    nextPage?: number;
+    /** **ElevenLabs only.** The page this answer names, echoed. */
+    page?: number;
+    /** **ElevenLabs only.** The page size this answer was read at, echoed. */
+    pageSize?: number;
+    /** Which Speech Generator model a call addresses — the panel's model selector, and the two providers a voice-library read names. A parameter and never inferred, as on the Sound Generator: the two share nothing — each owns its own parameter set, its own price lane, its own speaking machine and its own voice catalog — so choosing one is choosing what can be asked for, what it costs and which library answers. */
+    provider: 'seedaudio' | 'elevenlabs';
+    /** The provider's voices: SeedAudio's catalog (or the subset its filters named), ElevenLabs' one page. Empty when `error` is set. */
+    voices: {
+        /** **ElevenLabs only.** One of `accent`'s filter values. */
+        accent?: string;
+        /** **ElevenLabs only.** One of `age`'s filter values. */
+        age?: string;
+        /** **ElevenLabs only.** One of `category`'s filter values. */
+        category?: string;
+        /** One of `gender`'s filter values. */
+        gender?: string;
+        /** The languages the voice speaks, as the provider names them — SeedAudio pre-splits its own list, ElevenLabs de-duplicates same-family locales. */
+        languages?: string[];
+        name: string;
+        /** Where a preview of the voice can be heard. Reported, never played: no verb here has an audio path, and downloading the preview is a listener's convenience rather than a capability. */
+        previewUrl?: string;
+        /** SeedAudio: the scenario the voice is filed under, one of `scenario`'s filter values. ElevenLabs: the long description on the card. */
+        scenario?: string;
+        /** SeedAudio: the display description under the name. ElevenLabs: a one-word tag ("gentle"). */
+        style?: string;
+        /** **ElevenLabs only.** One of `use_case`'s filter values. */
+        useCase?: string;
+        /** The id the launch takes as a speaker's `voiceId` or a dialogue turn's `voiceId`. An id here is an id the launch accepts — that is the point of the read. */
+        voiceId: string;
+    }[];
+}
+
+/** Arguments for `generative speech-generator voices recent`. */
+export interface GenerativeSpeechGeneratorVoicesRecentParams {
+    /** Which Speech Generator model a call addresses — the panel's model selector, and the two providers a voice-library read names. A parameter and never inferred, as on the Sound Generator: the two share nothing — each owns its own parameter set, its own price lane, its own speaking machine and its own voice catalog — so choosing one is choosing what can be asked for, what it costs and which library answers. */
+    provider?: 'seedaudio' | 'elevenlabs';
+}
+
+/** Success payload of `generative speech-generator voices recent`. */
+export interface GenerativeSpeechGeneratorVoicesRecentResult {
+    /** How many rows the shelf holds. */
+    count: number;
+    /** Which Speech Generator model a call addresses — the panel's model selector, and the two providers a voice-library read names. A parameter and never inferred, as on the Sound Generator: the two share nothing — each owns its own parameter set, its own price lane, its own speaking machine and its own voice catalog — so choosing one is choosing what can be asked for, what it costs and which library answers. */
+    provider: 'seedaudio' | 'elevenlabs';
+    /** The shelf, most recent first, at most ten. Empty when nothing has been used yet. */
+    voices: {
+        /** **ElevenLabs only.** One of `accent`'s filter values. */
+        accent?: string;
+        /** **ElevenLabs only.** One of `age`'s filter values. */
+        age?: string;
+        /** **ElevenLabs only.** One of `category`'s filter values. */
+        category?: string;
+        /** One of `gender`'s filter values. */
+        gender?: string;
+        /** The languages the voice speaks, as the provider names them — SeedAudio pre-splits its own list, ElevenLabs de-duplicates same-family locales. */
+        languages?: string[];
+        name: string;
+        /** Where a preview of the voice can be heard. Reported, never played: no verb here has an audio path, and downloading the preview is a listener's convenience rather than a capability. */
+        previewUrl?: string;
+        /** SeedAudio: the scenario the voice is filed under, one of `scenario`'s filter values. ElevenLabs: the long description on the card. */
+        scenario?: string;
+        /** SeedAudio: the display description under the name. ElevenLabs: a one-word tag ("gentle"). */
+        style?: string;
+        /** **ElevenLabs only.** One of `use_case`'s filter values. */
+        useCase?: string;
+        /** The id the launch takes as a speaker's `voiceId` or a dialogue turn's `voiceId`. An id here is an id the launch accepts — that is the point of the read. */
+        voiceId: string;
+    }[];
+}
+
+/** Arguments for `generative speech-generator voices tags`. */
+export interface GenerativeSpeechGeneratorVoicesTagsParams {
+    /** Which Speech Generator model a call addresses — the panel's model selector, and the two providers a voice-library read names. A parameter and never inferred, as on the Sound Generator: the two share nothing — each owns its own parameter set, its own price lane, its own speaking machine and its own voice catalog — so choosing one is choosing what can be asked for, what it costs and which library answers. */
+    provider?: 'seedaudio' | 'elevenlabs';
+}
+
+/** Success payload of `generative speech-generator voices tags`. */
+export interface GenerativeSpeechGeneratorVoicesTagsResult {
+    /** How many dimensions this answer carries. */
+    count: number;
+    /** The dimensions, in the server's own display order. Empty when `error` is set. */
+    dimensions: {
+        /** The provider's own query key for this dimension: `scenario`, `language` and `gender` on SeedAudio; `use_case`, `language`, `gender`, `age`, `accent`, `style` and `category` on ElevenLabs. `voices list` takes the same name in this surface's spelling — the camelCase of it, so `use_case` is the one key that differs (`useCase`, `--use-case`). */
+        key: string;
+        /** The dimension's display name. */
+        label: string;
+        options: {
+            /** How many voices carry this tag. Options arrive count-descending. */
+            count: number;
+            /** A flag emoji the language dimension carries, when the server sends one. */
+            emoji?: string;
+            /** The name to show a person. */
+            label: string;
+            /** The value to send back as the matching filter in `voices list` — verbatim, in the server's own spelling. */
+            value: string;
+        }[];
+    }[];
+    /** Why the dimensions are empty, when the fetch did not land: `Timeout` or `FetchFailed`. Same contract as the listing's. */
+    error?: string;
+    /** Which Speech Generator model a call addresses — the panel's model selector, and the two providers a voice-library read names. A parameter and never inferred, as on the Sound Generator: the two share nothing — each owns its own parameter set, its own price lane, its own speaking machine and its own voice catalog — so choosing one is choosing what can be asked for, what it costs and which library answers. */
+    provider: 'seedaudio' | 'elevenlabs';
 }
 
 /** Arguments for `generative stem-splitter`. */
 export interface GenerativeStemSplitterParams {
     /** The audio clip to split, by id. Its stem tracks are inserted below its source track. */
     clipUuid: string;
+    /** Where the part to split starts, in ticks. Defaults to the clip's start. A span reaching past either edge of the clip splits the part inside it, as the panel splits the part of a clip its selection covers. */
+    from?: number;
     /** Which stem set a split produces — the Stem Splitter panel's four choices. `basic` and `professional` are free; `advanced` and `customized` bill their own SKUs. That is why the mode is a parameter and never inferred: a caller choosing between them is choosing what to spend. */
     mode?: 'basic' | 'professional' | 'advanced' | 'customized';
-    /** Which sound to isolate, in words ("just the horns"). **`mode` "customized" only**, and required there. */
+    /** Which sound to isolate, in words ("just the horns"). **`mode` "customized" only**, and required there: a prompt that is blank once trimmed names no sound and is refused. */
     prompt?: string;
     /** Strip reverb from the separated vocal. Off by default. **"basic" and "professional" only** — the two fine-grained modes do not support it. */
     removeReverb?: boolean;
+    /** Where the part to split ends (exclusive), in ticks. Defaults to the clip's end. */
+    to?: number;
 }
 
 /** Success payload of `generative stem-splitter`. */
@@ -6006,23 +8887,33 @@ export interface GenerativeStemSplitterResult {
     clipUuid: string;
     /** Always "direct". */
     delivery: string;
+    /** Where the split part starts, in ticks: the span asked for, cut to the clip. The stems land here, and the source is cut here. */
+    from: number;
     /** Always "stem-splitter". */
     jobClass: string;
     jobId: string;
     /** Which stem set a split produces — the Stem Splitter panel's four choices. `basic` and `professional` are free; `advanced` and `customized` bill their own SKUs. That is why the mode is a parameter and never inferred: a caller choosing between them is choosing what to spend. */
     mode?: 'basic' | 'professional' | 'advanced' | 'customized';
-    /** The tracks created to receive the stems, in stem order, inserted below the source clip's track, as braced UUIDs. They exist already and are empty; each stem lands in its own track as the job settles. */
+    /** Where the split part ends (exclusive), in ticks. The source is turned off between `from` and here. */
+    to: number;
+    /** The tracks prepared to receive the stems, in stem order, directly below the source clip's track, as braced UUIDs: a row there that was free over the split part is reused, the others inserted. They are empty over that part; each stem lands in its own track as the job settles. */
     trackUuids: string[];
 }
 
 /** Arguments for `generative vocal-to-midi`. */
 export interface GenerativeVocalToMidiParams {
-    /** Carry the source's pitch curve onto the transcribed notes, not just their pitches. On by default. */
+    /** Carry the source's pitch curve onto the transcribed notes, not just their pitches. Off by default, as the dialog's checkbox is on first use. Refused with "notes-only", where the dialog offers no checkbox. */
     applyPitch?: boolean;
     /** The audio clip to transcribe, by id. Required. */
     clipUuid: string;
-    /** Which language the vocal transcription assumes, matching `Vocal2Midi::Vocal2MidiOption` one for one. There is deliberately **no `auto`**: the service has no such option. The dialog's initial value is whatever the user chose last, which is exactly the kind of "depends on what happened before" default a remote call must not inherit (ADR 0087), so `language` is required rather than defaulted. `notes-only` is the service's `Note` option: transcribe pitches and rhythm and attach no lyrics at all. It is the right answer for a non-vocal melody, and the only value that does not need a language guessed. */
-    language: 'chinese' | 'english' | 'japanese' | 'spanish' | 'korean' | 'french' | 'italian' | 'portuguese' | 'notes-only';
+    /** Where the transcribed span starts, in ticks. Defaults to the clip's start. A span reaching past either edge of the clip transcribes the part inside it, as the clip menu reads the part its selection covers. */
+    from?: number;
+    /** Which language the vocal transcription assumes: the Vocal to MIDI dialog's language list, one for one. Required, with no default: the dialog's initial value is whatever was picked last, which is a default that depends on history and that a remote call must not inherit (ADR 0087 §1). `notes-only` is the dialog's "MIDI only": transcribe pitches and rhythm and attach no lyrics at all. It is the right answer for a non-vocal melody. `auto-detect` is the dialog's "I'm not sure": the service works out the language itself. It runs on `v2` only. */
+    language: 'chinese' | 'english' | 'japanese' | 'spanish' | 'korean' | 'french' | 'italian' | 'portuguese' | 'notes-only' | 'auto-detect';
+    /** Which transcription model runs: the Vocal to MIDI dialog's "Conversion model". `v1` serves English, Spanish, Chinese, Japanese and `notes-only`; `v2` serves every language. The dialog offers `v1` only for those five. */
+    model?: 'v1' | 'v2';
+    /** Where the transcribed span ends (exclusive), in ticks. Defaults to the clip's end. */
+    to?: number;
     /** The Sing track the transcribed notes land on. Omit to insert a new Sing track directly below the source clip's track, as the UI does. */
     trackUuid?: string;
 }
@@ -6055,6 +8946,21 @@ export interface GenerativeVoiceChangerConvertParams {
     from: number;
     /** Voice Changer models to re-sing in, by numeric id. At least one is required; each model's output lands on a new track of its own. These are Voice Changer models, not the singing voices `voice list` reports — `generative voice-changer models` is what enumerates them. */
     modelIds: number[];
+    /** Settings of individual models, as the panel gives each picked model its own. A model with no entry converts with the call's settings. */
+    modelSettings?: {
+        /** Snap this model's pitch to a key. With neither this nor `correctToScale`, the model takes the call's scale correction. */
+        correctToKey?: string;
+        /** Which scale in this entry's key. Default "Major". **`correctToKey` only**, in the same entry. */
+        correctToScale?: string;
+        /** The model these settings are for. It must be one of `modelIds`, and named at most once. */
+        modelId: number;
+        /** This model's pitch-correction strength, 0 to 100. */
+        pitchCorrection?: number;
+        /** This model's random variation between takes, 0 to 100. */
+        randomOffset?: number;
+        /** Transpose this model's take, -24 to 24 semitones. */
+        semitones?: number;
+    }[];
     /** How hard to pull the converted pitch onto pitch centers, 0 to 100. Default 20 — a strength, not a switch; 0 turns it off. */
     pitchCorrection?: number;
     /** How much random variation to allow between takes, 0 to 100. Default 0. */
@@ -6063,11 +8969,11 @@ export interface GenerativeVoiceChangerConvertParams {
     removeInstrument?: boolean;
     /** Strip reverb out of the source before converting. Off by default. */
     removeReverb?: boolean;
-    /** Transpose the converted take, -24 to 24 semitones. Default 0. Applies to every requested model. */
+    /** Transpose the converted take, -24 to 24 semitones. Default 0. Applies to every requested model that `modelSettings` does not set it for, as do the four settings below. */
     semitones?: number;
     /** Where the converted range ends (exclusive), in ticks. */
     to: number;
-    /** Tracks whose audio feeds the conversion, by id. At least one is required; several are summed into the one take that gets re-sung. */
+    /** Tracks whose audio feeds the conversion, by id. At least one is required; several are summed into the one take that gets re-sung. Only the named tracks are rendered: a track between two of them is not. */
     trackUuids: string[];
 }
 
@@ -6081,7 +8987,7 @@ export interface GenerativeVoiceChangerConvertResult {
     jobId: string;
     /** The Voice Changer models being generated, in the order given. One job result per model, each settling on its own. */
     modelIds: number[];
-    /** The tracks created to receive each converted take, index-aligned with `modelIds`, as braced UUIDs. */
+    /** The tracks prepared to receive each converted take, index-aligned with `modelIds`, as braced UUIDs. Each take lands on its track as its model settles, as one "Place Clips" undo entry. */
     trackUuids: string[];
 }
 
@@ -6128,13 +9034,20 @@ export interface GenerativeOperations {
     addALayer(params: GenerativeAddALayerParams, options?: MutatingCallOptions): Promise<GenerativeAddALayerResult>;
 
     /**
-     * Generate a song from an idea or from lyrics. Launches a staged job.
+     * Generate a song from an idea or from lyrics. Launches a staged job. The text rules run before the credit check, so a refused call costs nothing.
      *
      * Requires the `generative.inspire-me` capability.
      *
      * Pay-gated on `credits(song-generator)`: an account that does not satisfy it is refused, without a purchase prompt.
      */
-    inspireMe(params?: GenerativeInspireMeParams, options?: MutatingCallOptions): Promise<GenerativeInspireMeResult>;
+    inspireMe(params: GenerativeInspireMeParams, options?: MutatingCallOptions): Promise<GenerativeInspireMeResult>;
+
+    /**
+     * Delete one audio result from the account's Inspire Me history. Irreversible: the audio is gone from the account, on every machine. Registers nothing and deletes nothing else — the generation's other audios stay.
+     *
+     * Requires the `generative-history.control` capability.
+     */
+    inspireMeHistoryDelete(params: GenerativeInspireMeHistoryDeleteParams, options?: MutatingCallOptions): Promise<void>;
 
     /**
      * One Inspire Me generation by task id, from the pages `history list` fetched.
@@ -6174,6 +9087,94 @@ export interface GenerativeOperations {
     musicEnhancerHistoryList(params?: GenerativeMusicEnhancerHistoryListParams, options?: CallOptions): Promise<GenerativeMusicEnhancerHistoryListResult>;
 
     /**
+     * Delete one audio result from the account's Music Enhancer results. Irreversible, as the Inspire Me delete is.
+     *
+     * Requires the `generative-history.control` capability.
+     */
+    musicEnhancerResultsDelete(params: GenerativeMusicEnhancerResultsDeleteParams, options?: MutatingCallOptions): Promise<void>;
+
+    /**
+     * One Music Enhancer session's results — the enhanced tracks it produced, newest first. Each audio answers with its durable result id and local state, registered exactly as the account history's read registers them.
+     *
+     * Requires the `generative-history.read` capability.
+     */
+    musicEnhancerResultsList(params: GenerativeMusicEnhancerResultsListParams, options?: CallOptions): Promise<GenerativeMusicEnhancerResultsListResult>;
+
+    /**
+     * Rename one Music Enhancer enhanced track. The name is the generation's, so every audio beneath it reports the new title afterwards.
+     *
+     * Requires the `generative-history.control` capability.
+     */
+    musicEnhancerResultsRename(params: GenerativeMusicEnhancerResultsRenameParams, options?: MutatingCallOptions): Promise<void>;
+
+    /**
+     * Delete a Music Enhancer analysis session, and with it every result it produced — the panel's context-menu Delete (#4751). Irreversible: the session and its enhanced tracks are gone from the account, on every machine, and the reads and the ledger forget them.
+     *
+     * Requires the `generative-history.control` capability.
+     */
+    musicEnhancerSessionsDelete(params: GenerativeMusicEnhancerSessionsDeleteParams, options?: MutatingCallOptions): Promise<void>;
+
+    /**
+     * List the account's Music Enhancer analysis sessions, newest first.
+     *
+     * Requires the `generative-history.read` capability.
+     */
+    musicEnhancerSessionsList(params?: GenerativeMusicEnhancerSessionsListParams, options?: CallOptions): Promise<GenerativeMusicEnhancerSessionsListResult>;
+
+    /**
+     * Rename a Music Enhancer analysis session.
+     *
+     * Requires the `generative-history.control` capability.
+     */
+    musicEnhancerSessionsRename(params: GenerativeMusicEnhancerSessionsRenameParams, options?: MutatingCallOptions): Promise<void>;
+
+    /**
+     * Generate a sound from a text prompt into a range on an audio track.
+     *
+     * Requires the `generative.sound-generator` capability.
+     *
+     * Pay-gated on `credits(sound-generator)`: an account that does not satisfy it is refused, without a purchase prompt.
+     */
+    soundGenerator(params: GenerativeSoundGeneratorParams, options?: MutatingCallOptions): Promise<GenerativeSoundGeneratorResult>;
+
+    /**
+     * Read the Sound Generator's example prompt pool for a model — the same chips its panel offers.
+     *
+     * Requires the `generative.sound-generator` capability.
+     */
+    soundGeneratorExamples(params?: GenerativeSoundGeneratorExamplesParams, options?: MutatingCallOptions): Promise<GenerativeSoundGeneratorExamplesResult>;
+
+    /**
+     * Speak a script onto a track at a tick.
+     *
+     * Requires the `generative.speech-generator` capability.
+     *
+     * Pay-gated on `credits(speech-generator)`: an account that does not satisfy it is refused, without a purchase prompt.
+     */
+    speechGenerator(params: GenerativeSpeechGeneratorParams, options?: MutatingCallOptions): Promise<GenerativeSpeechGeneratorResult>;
+
+    /**
+     * List a provider's voice library with the panel's filters.
+     *
+     * Requires the `generative-voice-library.read` capability.
+     */
+    speechGeneratorVoicesList(params?: GenerativeSpeechGeneratorVoicesListParams, options?: CallOptions): Promise<GenerativeSpeechGeneratorVoicesListResult>;
+
+    /**
+     * Read the account's Recent voices for a provider.
+     *
+     * Requires the `generative-voice-library.read` capability.
+     */
+    speechGeneratorVoicesRecent(params?: GenerativeSpeechGeneratorVoicesRecentParams, options?: CallOptions): Promise<GenerativeSpeechGeneratorVoicesRecentResult>;
+
+    /**
+     * Read the filter dimensions and their values for a provider.
+     *
+     * Requires the `generative-voice-library.read` capability.
+     */
+    speechGeneratorVoicesTags(params?: GenerativeSpeechGeneratorVoicesTagsParams, options?: CallOptions): Promise<GenerativeSpeechGeneratorVoicesTagsResult>;
+
+    /**
      * Split audio clips into separate stems on new tracks.
      *
      * Requires the `generative.stem-splitter` capability.
@@ -6183,9 +9184,11 @@ export interface GenerativeOperations {
     stemSplitter(params: GenerativeStemSplitterParams, options?: MutatingCallOptions): Promise<GenerativeStemSplitterResult>;
 
     /**
-     * Transcribe an audio clip's vocal into notes on a Sing track.
+     * Transcribe an audio clip's vocal, or a span of it, into notes on a Sing track, and turn that span of the source off, as the Vocal to MIDI dialog does.
      *
      * Requires the `generative.vocal-to-midi` capability.
+     *
+     * Pay-gated on `membership`: an account that does not satisfy it is refused, without a purchase prompt.
      */
     vocalToMidi(params: GenerativeVocalToMidiParams, options?: MutatingCallOptions): Promise<GenerativeVocalToMidiResult>;
 
@@ -6327,6 +9330,8 @@ export interface ImportFileParams {
     trackIndex?: number;
     /** Target track UUID in braces format. The definitive handle: it names a track in every region, where an index needs `region` to be read — so this is the form that reaches a video layer with nothing else to get right. Omit the addressing form entirely to auto-route: a media or foreign-project import lands on a new track after the existing content, and a video import lands on the region's head track — local index 0, the topmost layer and the one the monitor shows. */
     trackUuid?: string;
+    /** Draw the pitch curves the source file holds as User Pitch. **UfData only**, off by default. The target must be a Sing track. */
+    withPitch?: boolean;
     /** Adopt the source file's tempo map, replacing the project's over the imported range. **Foreign-project kinds only**, and off by default: rewriting someone's tempo is not a side effect of "import these notes". */
     withTempo?: boolean;
     /** Adopt the source file's time signatures. **Foreign-project kinds only**, off by default, same reasoning as `withTempo`. */
@@ -6347,7 +9352,7 @@ export interface ImportFileResult {
     clips?: Record<string, unknown>[];
     /** Media kinds only: whether this call created the track the clip landed on, rather than placing it on one that already existed. Two ways it becomes true: the region had no track to place on, or the target span was occupied and the clip was bumped to a fresh track above it. Neither is predictable from the arguments. */
     createdTrack?: boolean;
-    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows (ledger §2.6, `ClipWriteUtils.h`). The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
+    /** A clip's geometry in the *wire* vocabulary a write speaks, in both units — what every geometry write echoes back, and what a placement reports. `clip`'s geometry writes, `import file` and `library place-asset` all answer with it, which is why it is declared here rather than in any one of them. The bare names are ticks and the `*Sec` names are seconds; `nativeUnit` says which of the two the clip stores, and so which is exact (ADR 0032 §3-4). A geometry write addresses the visible region: `pos` and `dur` are where the clip starts and how long it is, and `clipIn` slides which part of the source shows. The echo answers under those same names, so `clip move \{pos: X\}` reports `pos: X`. Reusing [`ClipGeometry`], whose `pos` is the source start, would answer a different number under the very key the caller just set. */
     geometry?: {
         /** Offset into the source the visible region starts at — what a write's `clipIn` sets. */
         clipIn: number;
@@ -6361,7 +9366,7 @@ export interface ImportFileResult {
         end: number;
         /** `end` in seconds. */
         endSec: number;
-        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
+        /** Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native. */
         nativeUnit: 'second' | 'tick';
         /** Visible region start on the global timeline — what a write's `pos` sets. */
         pos: number;
@@ -6456,6 +9461,366 @@ export interface InstrumentOperations {
     set(params: InstrumentSetParams, options?: MutatingCallOptions): Promise<InstrumentSetResult>;
 }
 
+// --- instrumentparam -------------------------------------------------------
+
+/** Arguments for `instrumentparam adjust-slide`. */
+export interface InstrumentparamAdjustSlideParams {
+    blockId: string;
+    clipUuid: string;
+    edge: 'begin' | 'end';
+    /** Required projection fingerprint from instrumentparam slides. */
+    fingerprint: Fingerprint;
+    /** New position of the reach edge in clip-local ticks. */
+    tick: number;
+}
+
+/** Success payload of `instrumentparam adjust-slide`. */
+export interface InstrumentparamAdjustSlideResult {
+    blocks: {
+        begin: number;
+        direction: 'up' | 'down';
+        /** Edges that can be dragged on this displayed block. */
+        edges: ('begin' | 'end')[];
+        end: number;
+        /** Opaque block ID valid for this projection fingerprint. */
+        id: string;
+    }[];
+    /** On a mutation, whether the note slides changed. */
+    changed?: boolean;
+    clipUuid: string;
+    fingerprint: Fingerprint;
+}
+
+/** Arguments for `instrumentparam create-slide`. */
+export interface InstrumentparamCreateSlideParams {
+    clipUuid: string;
+    direction: 'up' | 'down';
+    endpoint: 'head' | 'tail';
+    /** Optional edit fingerprint from the matching read. */
+    fingerprint?: Fingerprint;
+    /** Positive note-relative length in ticks. */
+    length: number;
+    noteUuid: string;
+}
+
+/** Success payload of `instrumentparam create-slide`. */
+export interface InstrumentparamCreateSlideResult {
+    blocks: {
+        begin: number;
+        direction: 'up' | 'down';
+        /** Edges that can be dragged on this displayed block. */
+        edges: ('begin' | 'end')[];
+        end: number;
+        /** Opaque block ID valid for this projection fingerprint. */
+        id: string;
+    }[];
+    /** On a mutation, whether the note slides changed. */
+    changed?: boolean;
+    clipUuid: string;
+    fingerprint: Fingerprint;
+}
+
+/** Arguments for `instrumentparam erase`. */
+export interface InstrumentparamEraseParams {
+    clipUuid: string;
+    /** Optional edit fingerprint from the matching read. */
+    fingerprint?: Fingerprint;
+    lane: string;
+    range: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    };
+}
+
+/** Success payload of `instrumentparam erase`. */
+export interface InstrumentparamEraseResult {
+    /** On a write or erase, whether authored data changed. */
+    changed?: boolean;
+    clipUuid: string;
+    /** Authored Dynamic coverage. Ticks outside these spans are Auto. */
+    coverage?: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    }[];
+    /** Authored lane edit fingerprint, independent of synthesis. */
+    fingerprint?: Fingerprint;
+    /** Enabled regions of a switch notation. */
+    intervals?: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    }[];
+    lane: string;
+    layer: 'authored' | 'realized';
+    /** Realized Dynamic values in the order of ticks. Missing values are null. */
+    samples?: unknown[];
+    /** Authored Dynamic points grouped into separate drawn segments. */
+    segments?: {
+        points: {
+            /** Exact stored knot when the displayed value and lane offset cannot reconstruct it. Keep on replay of an authored point and omit when drawing a new value. */
+            storedValue?: number;
+            /** Clip-local tick. */
+            tick: number;
+            /** Dynamic value in panel units, 0–1. */
+            value: number;
+        }[];
+    }[];
+    /** The ticks corresponding to samples. */
+    ticks?: number[];
+}
+
+/** Arguments for `instrumentparam list-lanes`. */
+export interface InstrumentparamListLanesParams {
+    /** Instrument clip UUID, as reported by clip list. */
+    clipUuid: string;
+}
+
+/** Success payload of `instrumentparam list-lanes`. */
+export interface InstrumentparamListLanesResult {
+    clipUuid: string;
+    /** Lanes in the current leader's Piano Roll tab order. */
+    lanes: {
+        key: string;
+        maxValue?: number;
+        minValue?: number;
+        name: string;
+        type: 'dynamic' | 'switch' | 'slide';
+    }[];
+}
+
+/** Arguments for `instrumentparam read`. */
+export interface InstrumentparamReadParams {
+    clipUuid: string;
+    lane: string;
+    /** Defaults to authored. Realized is available for Dynamic. */
+    layer?: 'authored' | 'realized';
+    /** Clip authored data to this range. Omit for the full lane. */
+    range?: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    };
+    /** Clip-local sample ticks for realized Dynamic, in request order. */
+    ticks?: number[];
+}
+
+/** Success payload of `instrumentparam read`. */
+export interface InstrumentparamReadResult {
+    /** On a write or erase, whether authored data changed. */
+    changed?: boolean;
+    clipUuid: string;
+    /** Authored Dynamic coverage. Ticks outside these spans are Auto. */
+    coverage?: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    }[];
+    /** Authored lane edit fingerprint, independent of synthesis. */
+    fingerprint?: Fingerprint;
+    /** Enabled regions of a switch notation. */
+    intervals?: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    }[];
+    lane: string;
+    layer: 'authored' | 'realized';
+    /** Realized Dynamic values in the order of ticks. Missing values are null. */
+    samples?: unknown[];
+    /** Authored Dynamic points grouped into separate drawn segments. */
+    segments?: {
+        points: {
+            /** Exact stored knot when the displayed value and lane offset cannot reconstruct it. Keep on replay of an authored point and omit when drawing a new value. */
+            storedValue?: number;
+            /** Clip-local tick. */
+            tick: number;
+            /** Dynamic value in panel units, 0–1. */
+            value: number;
+        }[];
+    }[];
+    /** The ticks corresponding to samples. */
+    ticks?: number[];
+}
+
+/** Arguments for `instrumentparam remove-slide`. */
+export interface InstrumentparamRemoveSlideParams {
+    blockId: string;
+    clipUuid: string;
+    /** Required projection fingerprint from instrumentparam slides. */
+    fingerprint: Fingerprint;
+}
+
+/** Success payload of `instrumentparam remove-slide`. */
+export interface InstrumentparamRemoveSlideResult {
+    blocks: {
+        begin: number;
+        direction: 'up' | 'down';
+        /** Edges that can be dragged on this displayed block. */
+        edges: ('begin' | 'end')[];
+        end: number;
+        /** Opaque block ID valid for this projection fingerprint. */
+        id: string;
+    }[];
+    /** On a mutation, whether the note slides changed. */
+    changed?: boolean;
+    clipUuid: string;
+    fingerprint: Fingerprint;
+}
+
+/** Arguments for `instrumentparam slides`. */
+export interface InstrumentparamSlidesParams {
+    /** Instrument clip UUID, as reported by clip list. */
+    clipUuid: string;
+}
+
+/** Success payload of `instrumentparam slides`. */
+export interface InstrumentparamSlidesResult {
+    blocks: {
+        begin: number;
+        direction: 'up' | 'down';
+        /** Edges that can be dragged on this displayed block. */
+        edges: ('begin' | 'end')[];
+        end: number;
+        /** Opaque block ID valid for this projection fingerprint. */
+        id: string;
+    }[];
+    /** On a mutation, whether the note slides changed. */
+    changed?: boolean;
+    clipUuid: string;
+    fingerprint: Fingerprint;
+}
+
+/** Arguments for `instrumentparam write`. */
+export interface InstrumentparamWriteParams {
+    clipUuid: string;
+    /** Optional edit fingerprint from the matching read. */
+    fingerprint?: Fingerprint;
+    lane: string;
+    /** Ascending sparse points for Dynamic, including a single-point stroke. */
+    points?: {
+        /** Exact stored knot when the displayed value and lane offset cannot reconstruct it. Keep on replay of an authored point and omit when drawing a new value. */
+        storedValue?: number;
+        /** Clip-local tick. */
+        tick: number;
+        /** Dynamic value in panel units, 0–1. */
+        value: number;
+    }[];
+    /** Interval to enable for a switch notation. */
+    range?: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    };
+}
+
+/** Success payload of `instrumentparam write`. */
+export interface InstrumentparamWriteResult {
+    /** On a write or erase, whether authored data changed. */
+    changed?: boolean;
+    clipUuid: string;
+    /** Authored Dynamic coverage. Ticks outside these spans are Auto. */
+    coverage?: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    }[];
+    /** Authored lane edit fingerprint, independent of synthesis. */
+    fingerprint?: Fingerprint;
+    /** Enabled regions of a switch notation. */
+    intervals?: {
+        /** First clip-local tick. */
+        begin: number;
+        /** Last clip-local tick. */
+        end: number;
+    }[];
+    lane: string;
+    layer: 'authored' | 'realized';
+    /** Realized Dynamic values in the order of ticks. Missing values are null. */
+    samples?: unknown[];
+    /** Authored Dynamic points grouped into separate drawn segments. */
+    segments?: {
+        points: {
+            /** Exact stored knot when the displayed value and lane offset cannot reconstruct it. Keep on replay of an authored point and omit when drawing a new value. */
+            storedValue?: number;
+            /** Clip-local tick. */
+            tick: number;
+            /** Dynamic value in panel units, 0–1. */
+            value: number;
+        }[];
+    }[];
+    /** The ticks corresponding to samples. */
+    ticks?: number[];
+}
+
+/** The `instrumentparam` operations, mirroring the canonical operation tree 1:1. */
+export interface InstrumentparamOperations {
+    /**
+     * Move one editable reach edge of a block from the fingerprinted projection.
+     *
+     * Requires the `instrumentparam.write` capability.
+     */
+    adjustSlide(params: InstrumentparamAdjustSlideParams, options?: PreconditionCallOptions): Promise<InstrumentparamAdjustSlideResult>;
+
+    /**
+     * Pull from the named note’s head or tail by a positive number of ticks.
+     *
+     * Requires the `instrumentparam.write` capability.
+     */
+    createSlide(params: InstrumentparamCreateSlideParams, options?: PreconditionCallOptions): Promise<InstrumentparamCreateSlideResult>;
+
+    /**
+     * Restore Dynamic to Auto or clear a switch interval using the Piano Roll eraser boundaries.
+     *
+     * Requires the `instrumentparam.write` capability.
+     */
+    erase(params: InstrumentparamEraseParams, options?: PreconditionCallOptions): Promise<InstrumentparamEraseResult>;
+
+    /**
+     * Discover the lane keys and value constraints in the current leader’s Piano Roll tab order.
+     *
+     * Requires the `instrumentparam.read` capability.
+     */
+    listLanes(params: InstrumentparamListLanesParams, options?: CallOptions): Promise<InstrumentparamListLanesResult>;
+
+    /**
+     * Read authored Dynamic or switch intervals, or sample the latest realized Dynamic energy.
+     *
+     * Requires the `instrumentparam.read` capability.
+     */
+    read(params: InstrumentparamReadParams, options?: CallOptions): Promise<InstrumentparamReadResult>;
+
+    /**
+     * Remove every note endpoint that contributes to the named projected block.
+     *
+     * Requires the `instrumentparam.write` capability.
+     */
+    removeSlide(params: InstrumentparamRemoveSlideParams, options?: PreconditionCallOptions): Promise<InstrumentparamRemoveSlideResult>;
+
+    /**
+     * Read the projected Slide blocks and the fingerprint that identifies their snapshot.
+     *
+     * Requires the `instrumentparam.read` capability.
+     */
+    slides(params: InstrumentparamSlidesParams, options?: CallOptions): Promise<InstrumentparamSlidesResult>;
+
+    /**
+     * Draw one sparse Dynamic stroke or enable one interval of a configured switch notation.
+     *
+     * Requires the `instrumentparam.write` capability.
+     */
+    write(params: InstrumentparamWriteParams, options?: PreconditionCallOptions): Promise<InstrumentparamWriteResult>;
+}
+
 // --- job -------------------------------------------------------------------
 
 /** Arguments for `job cancel`. */
@@ -6502,7 +9867,7 @@ export interface JobGetResult {
     errorMessage?: string;
     /** Whether the producer reports a real numeric progress fraction. */
     hasProgress: boolean;
-    /** A remedy sentence for the failure — what the caller can do about it ("narrow the selection and fire again"). Mirrors `CommandError::hint` on the refusal path: a failed *job* cannot return a CommandError, so the remedy rides the job state itself instead. Composed at the error site where the producer knows a recovery, present only when it has one. Free text — branch on `errorCode`, never on this. */
+    /** A remedy sentence for the failure — what the caller can do about it ("narrow the selection and fire again"). Mirrors the `hint` a refused command carries: a failed *job* cannot return a refusal, so the remedy rides the job state itself instead. Composed at the error site where the producer knows a recovery, present only when it has one. Free text — branch on `errorCode`, never on this. */
     hint?: string;
     /** Stable job id. */
     id: string;
@@ -6553,7 +9918,7 @@ export interface JobListResult {
         errorMessage?: string;
         /** Whether the producer reports a real numeric progress fraction. */
         hasProgress: boolean;
-        /** A remedy sentence for the failure — what the caller can do about it ("narrow the selection and fire again"). Mirrors `CommandError::hint` on the refusal path: a failed *job* cannot return a CommandError, so the remedy rides the job state itself instead. Composed at the error site where the producer knows a recovery, present only when it has one. Free text — branch on `errorCode`, never on this. */
+        /** A remedy sentence for the failure — what the caller can do about it ("narrow the selection and fire again"). Mirrors the `hint` a refused command carries: a failed *job* cannot return a refusal, so the remedy rides the job state itself instead. Composed at the error site where the producer knows a recovery, present only when it has one. Free text — branch on `errorCode`, never on this. */
         hint?: string;
         /** Stable job id. */
         id: string;
@@ -6658,7 +10023,7 @@ export interface JobWaitResult {
         errorMessage?: string;
         /** Whether the producer reports a real numeric progress fraction. */
         hasProgress: boolean;
-        /** A remedy sentence for the failure — what the caller can do about it ("narrow the selection and fire again"). Mirrors `CommandError::hint` on the refusal path: a failed *job* cannot return a CommandError, so the remedy rides the job state itself instead. Composed at the error site where the producer knows a recovery, present only when it has one. Free text — branch on `errorCode`, never on this. */
+        /** A remedy sentence for the failure — what the caller can do about it ("narrow the selection and fire again"). Mirrors the `hint` a refused command carries: a failed *job* cannot return a refusal, so the remedy rides the job state itself instead. Composed at the error site where the producer knows a recovery, present only when it has one. Free text — branch on `errorCode`, never on this. */
         hint?: string;
         /** Stable job id. */
         id: string;
@@ -6761,9 +10126,9 @@ export interface JobOperations {
 
 /** Arguments for `lyric fill`. */
 export interface LyricFillParams {
-    /** Map line N of the input to sentence N, counting from the addressed sentence. Requires addressing by `sentenceIndex`, since there are no sentences to align to otherwise. DEFAULTS OFF: `LRCSplitter` calls `simplified()`, so newlines flatten to spaces and the lyrics panel's line-per-sentence seeding is presentation only — text that merely happens to contain a newline must not change meaning. A caller filling a verse has a use for the alignment that a person typing into a box does not. */
+    /** Map line N of the input to sentence N, counting from the addressed sentence. Requires addressing by `sentenceIndex`, since there are no sentences to align to otherwise. DEFAULTS OFF: lyrics splitting flattens whitespace, so newlines become spaces and the lyrics panel's line-per-sentence seeding is presentation only — text that merely happens to contain a newline must not change meaning. A caller filling a verse has a use for the alignment that a person typing into a box does not. */
     alignLinesToSentences?: boolean;
-    /** Emulate the lyrics panel: the `OneByOne` filler over the selection, NOT following note language. The only path that reads `skipTenuto` and `continueFill`, because it is the only path the app reads them on. */
+    /** Emulate the lyrics panel: the `one-by-one` filler over the selection, NOT following note language. The only path that reads `skipTenuto` and `continueFill`, because it is the only path the app reads them on. */
     asBatchEditor?: boolean;
     /** Clip id, braced. Required with `sentenceIndex`, refused with `noteUuids` (the notes name their own clip). */
     clipUuid?: string;
@@ -6779,9 +10144,9 @@ export interface LyricFillParams {
     followNoteLanguage?: boolean;
     /** Read `skipTenuto` and `continueFill` from the user's saved lyrics-panel checkboxes when this call does not state them. Nothing here ever WRITES them, so a CLI call cannot quietly reconfigure the app. */
     followUiPreferences?: boolean;
-    /** Emulate the phrase box over a selection of more than one note: the `TenutoStandby` filler over the target group, following note language. The DEFAULT, and spellable so a script can say what it means. */
+    /** Emulate the phrase box over a selection of more than one note: the `tenuto-standby` filler over the target group, following note language. The DEFAULT, and spellable so a script can say what it means. */
     fromSentence?: boolean;
-    /** Emulate the phrase box over one note: the `OneByOne` filler in single-note mode, spilling forward to the end of the clip and skipping no melismatic notes, following note language. */
+    /** Emulate the phrase box over one note: the `one-by-one` filler in single-note mode, spilling forward to the end of the clip and skipping no melismatic notes, following note language. */
     fromSingleNote?: boolean;
     /** `setMatchGraphemeLang`. Defaults to the filler's own default, true. */
     matchGraphemeLanguage?: boolean;
@@ -6952,7 +10317,7 @@ export interface MidiparamReadResult {
     name?: string;
     /** Number of entries in `points` (convenience field). */
     pointCount: number;
-    /** The anchors in the requested range, in ascending pos order. */
+    /** The anchors in the requested range, in ascending pos order. Two anchors may share a tick: a step, the held value and then the new one, which is how a recorded or imported controller move lands. */
     points: {
         /** Anchor position, in clip-local ticks. Must be \>= 0. */
         pos: number;
@@ -6967,7 +10332,7 @@ export interface MidiparamRemovePointParams {
     clipUuid: string;
     /** The lane to edit: `cc\<N\>` (0-127) or `pitchbend`. */
     lane: string;
-    /** The anchor to remove, in clip-local ticks. No anchor there is a NOT_FOUND. */
+    /** The anchor to remove, in clip-local ticks. A step there is removed whole, both of its anchors. No anchor there is a NOT_FOUND. */
     pos: number;
 }
 
@@ -6993,7 +10358,7 @@ export interface MidiparamSetPointParams {
     clipUuid: string;
     /** The lane to write: `cc\<N\>` (0-127) or `pitchbend`. `velocity` is per-note — write it with `midiparam set-velocity`. */
     lane: string;
-    /** Where the anchor goes, in clip-local ticks. Must be \>= 0. An anchor already at this position is replaced. */
+    /** Where the anchor goes, in clip-local ticks. Must be \>= 0. An anchor already at this position is replaced; on a step, the later anchor, whose value the controller reads there. */
     pos: number;
     /** Raw MIDI value: 0-127 for a CC lane, 0-16383 for `pitchbend`. */
     value: number;
@@ -7066,7 +10431,7 @@ export interface MidiparamWriteParams {
     clipUuid: string;
     /** The lane to write: `cc\<N\>` (0-127) or `pitchbend`. `velocity` is per-note — write it with `midiparam set-velocity`. */
     lane: string;
-    /** The anchors to write, sorted by `pos` ascending with no duplicates. Without `replace`, at least two anchors spanning a positive range: they define the span that is replaced, and the envelope outside it is untouched. With `replace: lane`, one or more anchors that become the whole lane. */
+    /** The anchors to write, sorted by `pos` ascending. Two may share a tick, a step (the held value, then the new one), so a lane read back writes back unchanged; a third on one tick is refused. Without `replace`, at least two anchors spanning a positive range: they define the span that is replaced, and the envelope outside it is untouched. With `replace: lane`, one or more anchors that become the whole lane. */
     points: {
         /** Anchor position, in clip-local ticks. Must be \>= 0. */
         pos: number;
@@ -7418,7 +10783,7 @@ export interface NoteSetLanguageResult {
 export interface NoteSplitParams {
     /** UUID of the note to split. Exactly one. */
     noteUuids: string[];
-    /** Where to cut, in clip-local ticks. Must fall strictly inside the note and leave both halves at least the minimum note length long. */
+    /** Where to cut, in clip-local ticks. Must fall strictly inside the note. */
     pos: number;
 }
 
@@ -7562,7 +10927,7 @@ export interface PhonemeG2pParams {
 
 /** Success payload of `phoneme g2p`. */
 export interface PhonemeG2pResult {
-    /** Whether this language has a context path at all (`LanguageUtils::isContextLookupSupported`). False does not mean the neighbours were ignored by mistake — it means this language's pronunciation does not vary with them. */
+    /** Whether this language has a context path at all. False does not mean the neighbours were ignored by mistake — it means this language's pronunciation does not vary with them. */
     contextSupported: boolean;
     /** Full English name of the language derived in. */
     language: string;
@@ -8340,7 +11705,7 @@ export interface SelectionGetResult {
     };
     /** True when the selection is a zero-width vertical line (caret) rather than an area. */
     isLineSelection?: boolean;
-    /** The unit a selection's time range is authoritative in. Always `tick`: both scopes hold their range on the grid — `TrackViewState::horizontalSelectionRange` for the arrangement, scene ticks for the editor — so every `*Sec` on this group is a conversion under the current tempo curve. Not about [`VerticalSelection`], whose two forms are a bijection with neither derived from the other (ADR 0129 §6). This names the horizontal axis only. */
+    /** The unit a selection's time range is authoritative in. Always `tick`: both scopes hold their range on the grid, so every `*Sec` on this group is a conversion under the current tempo curve. Not about [`VerticalSelection`], whose two forms are a bijection with neither derived from the other (ADR 0129 §6). This names the horizontal axis only. */
     nativeUnit: 'tick';
     /** Selected notes. Present only for note editors with a selection. */
     notes?: {
@@ -8368,7 +11733,7 @@ export interface SelectionGetResult {
     }[];
     /** Number of selected notes; 0 or 1 for the chord editor. */
     selectionCount?: number;
-    /** The vertical band of an arrangement selection: **one** contiguous range of tracks, given in both the view's row space and resolved against the regions (ADR 0129 §6). One range rather than one per region, because the user drags one band. A shape reporting several would model the implementation's difficulty — that a region-local index cannot span regions — and hand it to every consumer as a concept to collapse back into what was actually done. A cross-region band has no single region-*local* expression; it has a perfectly good single expression once each endpoint names its own region. Both forms are exact. Unlike the dual-unit rule (ADR 0032) neither is a rounding of the other — rows and region-local indices are a bijection over the layout in force — so nothing here says which is authoritative. **Every bound is inclusive**, including `rawEnd`. The band always covers at least the track it starts on, and the field is absent when nothing is selected, so there is no empty range for an exclusive end to express. The row pair this replaced was documented exclusive and was never produced that way: `TrackViewState` walks `first \<= second`. The rows are always reported; the resolved ends are reported per end, when that end falls on a row the project can place. Not every row belongs to a region — the tempo, time-signature and master rows are pinned bands with no index space of their own — and a drag across them is an ordinary thing to do. Reporting nothing for such a band would answer "nothing is selected" when something is, which is the worse error: it is the only answer a caller cannot tell apart from an empty selection. A named row with no region beside it is not the anonymous index §6 retires; that one was a bare `begin` whose space no reader could name. */
+    /** The vertical band of an arrangement selection: **one** contiguous range of tracks, given in both the view's row space and resolved against the regions (ADR 0129 §6). One range rather than one per region, because the user drags one band. A shape reporting several would model the implementation's difficulty — that a region-local index cannot span regions — and hand it to every consumer as a concept to collapse back into what was actually done. A cross-region band has no single region-*local* expression; it has a perfectly good single expression once each endpoint names its own region. Both forms are exact. Unlike the dual-unit rule (ADR 0032) neither is a rounding of the other — rows and region-local indices are a bijection over the layout in force — so nothing here says which is authoritative. **Every bound is inclusive**, including `rawEnd`. The band always covers at least the track it starts on, and the field is absent when nothing is selected, so there is no empty range for an exclusive end to express. The rows are always reported; the resolved ends are reported per end, when that end falls on a row the project can place. Not every row belongs to a region — the tempo, time-signature and master rows are pinned bands with no index space of their own — and a drag across them is an ordinary thing to do. Reporting nothing for such a band would answer "nothing is selected" when something is, which is the worse error: it is the only answer a caller cannot tell apart from an empty selection. A named row with no region beside it is not the anonymous index §6 retires; that one was a bare `begin` whose space no reader could name. */
     verticalSelection?: {
         /** Inclusive 0-based position of the band's first row within `beginRegion`. Never present without it (ADR 0129 §1). */
         beginIndex?: number;
@@ -8432,7 +11797,7 @@ export interface SelectionSetParams {
         /** Addressed by identity: the braced track UUID (`\{abc-...\}`). Names a track in any region, so it needs no `region` beside it. */
         trackUuid?: string;
     }[];
-    /** How a write names the vertical band it wants selected: the resolved region-local ends, or the raw view rows. One form per call. Two optional groups rather than a required [`VerticalSelection`], because a caller should not have to compute the addressing it did not use. Both ends of whichever form is given are required, and every bound is inclusive, as on the read side. The resolved form is what the rest of this surface speaks, and is the one to reach for. The raw form is here for a caller that already holds screen geometry — it is not a shortcut for "I did not want to look up the region", because a raw row means nothing without knowing the view's layout. */
+    /** How a write names the vertical band it wants selected: the resolved region-local ends, or the raw view rows. One form per call. Two optional groups rather than a required band, because a caller should not have to compute the addressing it did not use. Both ends of whichever form is given are required, and every bound is inclusive, as on the read side. The resolved form is what the rest of this surface speaks, and is the one to reach for. The raw form is here for a caller that already holds screen geometry — it is not a shortcut for "I did not want to look up the region", because a raw row means nothing without knowing the view's layout. */
     verticalSelection?: {
         /** Inclusive 0-based position of that end within `beginRegion`. Required with `endIndex`: one end is half a band. */
         beginIndex?: number;
@@ -8469,7 +11834,7 @@ export interface SelectionSetResult {
     };
     /** Number of notes/chords selected (range form). */
     itemsSelected?: number;
-    /** The unit a selection's time range is authoritative in. Always `tick`: both scopes hold their range on the grid — `TrackViewState::horizontalSelectionRange` for the arrangement, scene ticks for the editor — so every `*Sec` on this group is a conversion under the current tempo curve. Not about [`VerticalSelection`], whose two forms are a bijection with neither derived from the other (ADR 0129 §6). This names the horizontal axis only. */
+    /** The unit a selection's time range is authoritative in. Always `tick`: both scopes hold their range on the grid, so every `*Sec` on this group is a conversion under the current tempo curve. Not about [`VerticalSelection`], whose two forms are a bijection with neither derived from the other (ADR 0129 §6). This names the horizontal axis only. */
     nativeUnit?: 'tick';
     /** Notes deselected by this call (UUID modify form). */
     notesDeselected?: number;
@@ -8503,7 +11868,7 @@ export interface SelectionSetResult {
     };
     /** True on success. */
     success?: boolean;
-    /** The vertical band of an arrangement selection: **one** contiguous range of tracks, given in both the view's row space and resolved against the regions (ADR 0129 §6). One range rather than one per region, because the user drags one band. A shape reporting several would model the implementation's difficulty — that a region-local index cannot span regions — and hand it to every consumer as a concept to collapse back into what was actually done. A cross-region band has no single region-*local* expression; it has a perfectly good single expression once each endpoint names its own region. Both forms are exact. Unlike the dual-unit rule (ADR 0032) neither is a rounding of the other — rows and region-local indices are a bijection over the layout in force — so nothing here says which is authoritative. **Every bound is inclusive**, including `rawEnd`. The band always covers at least the track it starts on, and the field is absent when nothing is selected, so there is no empty range for an exclusive end to express. The row pair this replaced was documented exclusive and was never produced that way: `TrackViewState` walks `first \<= second`. The rows are always reported; the resolved ends are reported per end, when that end falls on a row the project can place. Not every row belongs to a region — the tempo, time-signature and master rows are pinned bands with no index space of their own — and a drag across them is an ordinary thing to do. Reporting nothing for such a band would answer "nothing is selected" when something is, which is the worse error: it is the only answer a caller cannot tell apart from an empty selection. A named row with no region beside it is not the anonymous index §6 retires; that one was a bare `begin` whose space no reader could name. */
+    /** The vertical band of an arrangement selection: **one** contiguous range of tracks, given in both the view's row space and resolved against the regions (ADR 0129 §6). One range rather than one per region, because the user drags one band. A shape reporting several would model the implementation's difficulty — that a region-local index cannot span regions — and hand it to every consumer as a concept to collapse back into what was actually done. A cross-region band has no single region-*local* expression; it has a perfectly good single expression once each endpoint names its own region. Both forms are exact. Unlike the dual-unit rule (ADR 0032) neither is a rounding of the other — rows and region-local indices are a bijection over the layout in force — so nothing here says which is authoritative. **Every bound is inclusive**, including `rawEnd`. The band always covers at least the track it starts on, and the field is absent when nothing is selected, so there is no empty range for an exclusive end to express. The rows are always reported; the resolved ends are reported per end, when that end falls on a row the project can place. Not every row belongs to a region — the tempo, time-signature and master rows are pinned bands with no index space of their own — and a drag across them is an ordinary thing to do. Reporting nothing for such a band would answer "nothing is selected" when something is, which is the worse error: it is the only answer a caller cannot tell apart from an empty selection. A named row with no region beside it is not the anonymous index §6 retires; that one was a bare `begin` whose space no reader could name. */
     verticalSelection?: {
         /** Inclusive 0-based position of the band's first row within `beginRegion`. Never present without it (ADR 0129 §1). */
         beginIndex?: number;
@@ -8530,7 +11895,7 @@ export interface SelectionOperations {
     get(params?: SelectionGetParams, options?: CallOptions): Promise<SelectionGetResult>;
 
     /**
-     * Set the selection in the arrangement or editor scope.
+     * Set the selection in the arrangement or editor scope. Lands no undo entry: a selection is not undo history, so `history undo` never takes one back.
      *
      * Requires the `selection.write` capability.
      */
@@ -8613,7 +11978,7 @@ export interface SoundSourceGetResult {
         /** Full English name of the language this source sings natively -- what its training data mainly sits in, and so where it sounds most native. Voices and choirs only. */
         nativeLanguage?: string;
         /** Where a sound source comes from: the Voice Library's tabs, which is how a user thinks about it, and the project file's `group` discriminator spelled in words. An external instrument has none — it comes from the plugin scan, not from the account's library. */
-        origin?: 'premade' | 'cloned' | 'community' | 'blended';
+        origin?: 'premade' | 'cloned' | 'community' | 'blended' | 'customized';
         /** Precise handle for this source. Absent when the mounted source has no library id to resolve one from. On a Sing track this names the voice the mix was loaded from, which is the singer it started as while `saveState` is `unmixed` or `unsaved`, and the blended voice it was saved as once that reads `saved` or `changed`. A blend is spelled `singer:\<library\>/\<id\>` either way, so the ref round-trips through `sound-source load --source` rather than resolving to an official singer numbered the same. */
         ref?: string;
         /** How far a track's voice mix has travelled from the stock voice it was mounted as. This is what Studio captions a Sing track with — the singer's own name, the literal "Unsaved VoiceMix", or a saved blend's name — and what tells a caller whether there is a recipe worth saving. Declared here rather than in one group because `sound-source get`, `choir get` and `track get` all describe the same track's mix. Three groups spelling one roster themselves is three rosters that can drift. There is no value for "the project could not say". A mix whose state is unreadable reports the field absent, the way a track with no position omits its index rather than sending a sentinel a caller would read as a position (ADR 0129 §6). */
@@ -8652,7 +12017,7 @@ export interface SoundSourceListParams {
     /** Only list sources that play through this model: voices whose vocal synth models include it, and AI instruments whose own model carries the name. Takes a model name (`Verse24`), or for voices a generation (`v1`, `v2`), which selects the voices that generation recommends a model for. Kinds with no model never match. */
     model?: string;
     /** Only list sources from these libraries. Omit for everything. */
-    origin?: ('premade' | 'cloned' | 'community' | 'blended')[];
+    origin?: ('premade' | 'cloned' | 'community' | 'blended' | 'customized')[];
     /** Show each source's `ref` in the human listing. Refs are always present in the JSON payload; this is for reading them without first provoking an ambiguity error. */
     showRefs?: boolean;
     /** Filter by tag name, case-insensitive, matching any of the given tags. */
@@ -8665,7 +12030,7 @@ export interface SoundSourceListParams {
 export interface SoundSourceListResult {
     /** Number of rows returned. */
     count: number;
-    /** Every source matching the filters, across every kind. Never truncated and never deduplicated by name: two sources can legitimately share one. */
+    /** Every source on offer that matches the filters, across every kind; a pre-made voice the Voice Library no longer offers is not listed. Never truncated and never deduplicated by name: two sources can legitimately share one. */
     soundSources: {
         /** Category name, e.g. `Piano`. AI instruments only. */
         category?: string;
@@ -8675,12 +12040,14 @@ export interface SoundSourceListResult {
         formats?: string[];
         /** Which model generations recommend a model for this voice. Reported per row and only on pre-made voices. */
         generations?: ('v1' | 'v2')[];
-        /** The raw group discriminator behind `origin`: empty for pre-made, '#' for cloned, '\@' for community, the blended-voice library id for a blend. Reported for continuity with the project file; prefer `ref`. */
+        /** The raw group discriminator behind `origin`: empty for pre-made, '#' for cloned, '\@' for community, the library id for a blend or a customized choir or ensemble. Reported for continuity with the project file; prefer `ref`. */
         group?: string;
         /** Numeric library id. Ids repeat across origins, so this alone does not identify a source; `ref` does. */
         id?: number;
         /** Whether a community voice is already in your library. Community voices only; an uncollected voice must be collected before it will load. */
         isCollected?: boolean;
+        /** Whether this is a cloned voice privately shared to your account (Voice Cloning's Private Share), rather than one you cloned yourself. Present only on shared voices -- your own cloned voices omit the key. */
+        isShared?: boolean;
         /** What a sound source is — the roster every `kind` takes, whether it filters a listing or reports what a row turned out to be. A track carries exactly one kind at a time, and loading a source of another kind converts the track to suit it. */
         kind: 'voice' | 'choir' | 'instrument' | 'ensemble' | 'external-instrument';
         /** How many members the source has. Choirs and ensembles only. */
@@ -8694,7 +12061,7 @@ export interface SoundSourceListResult {
         /** Full English name of the language this source sings natively -- what its training data mainly sits in, and so where it sounds most native. This is what the `language` filter matches. Voices and choirs only. */
         nativeLanguage?: string;
         /** Where a sound source comes from: the Voice Library's tabs, which is how a user thinks about it, and the project file's `group` discriminator spelled in words. An external instrument has none — it comes from the plugin scan, not from the account's library. */
-        origin?: 'premade' | 'cloned' | 'community' | 'blended';
+        origin?: 'premade' | 'cloned' | 'community' | 'blended' | 'customized';
         /** Precise handle for this source, accepted by `source` anywhere a name is. One of `singer:\<id\>` (pre-made), `singer:#\<id\>` (cloned), `singer:\@\<id\>` (community), `singer:\<library\>/\<id\>` (blend), `choir:\<group\>/\<id\>`, `instrument:\<id\>`, `ensemble:\<group\>/\<id\>`, or `plugin:\<format\>:\<typeId\>` (external instrument). */
         ref: string;
         /** How many voice seeds the recipe holds. Blended voices only. */
@@ -8846,7 +12213,7 @@ export interface SoundSourceOperations {
     get(params?: SoundSourceGetParams, options?: CallOptions): Promise<SoundSourceGetResult>;
 
     /**
-     * List every sound source you can put on a track: voices, choirs, instruments, ensembles, external instruments.
+     * List the sound sources on offer for a track: voices, choirs, instruments, ensembles, external instruments. A pre-made voice the Voice Library no longer offers is left out; `sound-source load` still loads it by name or ref.
      *
      * Requires the `soundsource.read` capability.
      */
@@ -8885,7 +12252,7 @@ export interface SoundSourceOperations {
 
 /** Arguments for `tempo analyze`. */
 export interface TempoAnalyzeParams {
-    /** The audio clip to analyze, by UUID (`clip list` reports it). An empty value is refused. Mutually exclusive with `filePath`: exactly one of the two is required. */
+    /** DEPRECATED, and still fully functional — it will not become a no-op. The audio clip to analyze, by UUID (`clip list` reports it). An empty value is refused. Mutually exclusive with `filePath`: exactly one of the two is required. Analyzing a clip a second time is pointless rather than harmful. The detector is local and deterministic and reads the whole source file, so a re-run on unchanged audio answers exactly what the import-time analysis already filed. Read that instead — `clip beat-content` reports the beats and the derived BPM without launching a job. This branch stays because a no-op that reports success would lie to a caller, and because being idempotent makes keeping it cost nothing. */
     clipUuid?: string;
     /** Path of an audio file to analyze where it sits — it is not imported, and nothing in the project changes until `tempo apply-beat-analysis`. An empty value is refused. Mutually exclusive with `clipUuid`: exactly one of the two is required. A file-sourced analysis carries no anchor, so the apply needs one. */
     filePath?: string;
@@ -8993,7 +12360,7 @@ export interface TempoGetAnalysisResult {
     window: {
         /** How much audio was analyzed, in seconds. */
         lengthSec: number;
-        /** Where the analyzed range starts inside the source audio, in seconds from that audio's own origin. For a clip, its trim-in point. */
+        /** Where the analyzed range starts inside the source audio, in seconds from that audio's own origin. Always 0 today, for a clip as much as for a file: every analysis reads the whole source rather than the audible window, so a clip's trim-in point does not bound it (#3663). Reported rather than assumed, because it is what the beat times below are measured from. */
         offsetSec: number;
     };
 }
@@ -9300,7 +12667,7 @@ export interface TrackAuditionNoteParams {
     trackIndex?: number;
     /** Track UUID in braces format. Mutually exclusive with `trackIndex`. */
     trackUuid?: string;
-    /** 0–127, default 100 — the piano strip's own velocity (`GenericMidiNoteInfo::kDefaultVelocity`). */
+    /** 0–127, default 100 — the piano strip's own velocity. */
     velocity?: number;
 }
 
@@ -9342,13 +12709,15 @@ export interface TrackAuditionNoteOnParams {
 
 /** Arguments for `track create`. */
 export interface TrackCreateParams {
-    /** 0-based position to insert at, in the index space the new track's region uses. Omit to append after the last content track. */
+    /** Zero-based row in the new track's region. In the Arrangement this names a top-level row. A vacant row is filled in place, an occupied row opens space. Mutually exclusive with `into`. Omit both to append at the top level or the end of the pinned band. */
     index?: number;
+    /** UUID of a destination Group Track. Append after its last child row. */
+    into?: string;
     /** Optional display name. Omit to take the type's default name. */
     name?: string;
     /** Create the track with this sound source already on it, by display name or ref — the same thing `sound-source load`'s `source` accepts. The track type follows from the source, so `type` is not needed alongside it. */
     source?: string;
-    /** Track type to create: `sing`, `instrument`, `genericMidi`, `audio`, `video`, or `marker` — the same spellings `trackType` is reported in, matched case-insensitively. Optional when `source` is given, which implies the type. */
+    /** Track type to create: `sing`, `instrument`, `genericMidi`, `audio`, `group`, `video`, or `marker`, matched case-insensitively. A new Group Track holds one Empty track. Optional when `source` implies the type. */
     type?: string;
 }
 
@@ -9356,6 +12725,8 @@ export interface TrackCreateParams {
 export interface TrackCreateResult {
     /** Full English name of the track's default note language. Present only when `track create`'s `source` built a Sing track — the one moment a track's language is decided. */
     language?: string;
+    /** UUID of the parent Group Track, present when the track rests inside one. */
+    parentTrackUuid?: string;
     /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', or 'marker'. */
     region: string;
     /** The sound source the track was created with. Present only when `track create`'s `source` put one there. */
@@ -9364,7 +12735,7 @@ export interface TrackCreateResult {
     trackIndex: number;
     /** Display name the track came to rest with. */
     trackName: string;
-    /** One of: Sing, Instrument, GenericMidi, Audio, Video, Marker. */
+    /** One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, or Unsupported (a track a newer version of Studio made). */
     trackType: string;
     /** UUID of the placed track, in braces format. For `duplicate` this is the copy's fresh UUID, not the original's. */
     trackUuid: string;
@@ -9398,6 +12769,8 @@ export interface TrackDuplicateParams {
 export interface TrackDuplicateResult {
     /** Full English name of the track's default note language. Present only when `track create`'s `source` built a Sing track — the one moment a track's language is decided. */
     language?: string;
+    /** UUID of the parent Group Track, present when the track rests inside one. */
+    parentTrackUuid?: string;
     /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', or 'marker'. */
     region: string;
     /** The sound source the track was created with. Present only when `track create`'s `source` put one there. */
@@ -9406,7 +12779,7 @@ export interface TrackDuplicateResult {
     trackIndex: number;
     /** Display name the track came to rest with. */
     trackName: string;
-    /** One of: Sing, Instrument, GenericMidi, Audio, Video, Marker. */
+    /** One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, or Unsupported (a track a newer version of Studio made). */
     trackType: string;
     /** UUID of the placed track, in braces format. For `duplicate` this is the copy's fresh UUID, not the original's. */
     trackUuid: string;
@@ -9416,35 +12789,67 @@ export interface TrackDuplicateResult {
 export interface TrackGetParams {
     /** Which index space `trackIndex` counts in: `arrangement` (the default), `video`, `marker`, or `chord`. The regions are isolated index spaces (ADR 0104), so an index read against the wrong one names an unrelated track. Ignored beside `trackUuid`, which needs no region. */
     region?: string;
-    /** 0-based position in `region` (users see arrangement tracks numbered from 1). Mutually exclusive with `trackUuid`. An empty arrangement slot is a valid target here and answers with `trackType: "Empty"` — reading is how a caller learns that an index it saw in a listing is padding (ADR 0129 §4). So the range this accepts is every slot the arrangement holds, not only the ones up to its last content track; a write, which cannot take an empty slot, stops at the content range instead. */
+    /** 0-based position in `region` (users see arrangement tracks numbered from 1). Mutually exclusive with `trackUuid`. Reading a vacant Arrangement row returns its region and index with trackType "Empty". The row acquires a track only on a supported write. */
     trackIndex?: number;
     /** Track UUID in braces format, or the well-known id `master` for the project's master bus. The definitive handle: it works in every region, where an index needs `region` to be read. */
     trackUuid?: string;
 }
 
+/** One entry in the `track list` tree. */
+export type TrackGetResult_TrackListEntry = {
+    /** Number of clips on the track. Omitted for a Group Track. */
+    clipCount?: number;
+    /** Whether the group hides its descendants in the Arrangement. Group Tracks only. */
+    folded?: boolean;
+    /** Whether this marker track is system-owned and so protected from user delete and rename. **Marker tracks only** — omitted for every other type, which cannot be protected at all, rather than reported false. */
+    isProtected?: boolean;
+    /** Which system role a protected marker track fills: `sections` or `lyrics`. Stable and locale-independent, unlike `trackName`, which is the localized display string derived from it. Reported because it is the idempotency key `track ensure-system` is addressed by: without it, the only way to learn which marker track holds which role is to call `track ensure-system` again and read back the id, turning an observation into a write-shaped probe. **Protected marker tracks only** — omitted for an ordinary one, which fills no role. */
+    protectedRole?: string;
+    /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', 'marker', or 'chord'. 'chord' holds the one chord track at index 0. It is reported as its own region rather than as an arrangement position because the arrangement does not contain it, and an index read against the wrong space names an unrelated track. */
+    region: string;
+    /** Sound-source name for Sing and Instrument tracks; 'N-member choir'/'N-member ensemble' in choir/ensemble mode; empty for GenericMidi, which carries an external instrument instead. Omitted for the types that can have none: Audio, Group, Video, Marker and Chord. */
+    soundSourceName?: string;
+    /** 0-based position, in the index space of `region`. In the Arrangement this is the unfolded row, including gaps for Empty tracks. */
+    trackIndex: number;
+    /** Current display name. */
+    trackName?: string;
+    /** Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, Chord, or Unsupported: a track a newer version of Studio made, which can be moved, copied and deleted but not edited or rendered. No `type` filter names it. */
+    trackType: string;
+    /** Track UUID in braces format. The definitive handle: it works in every region, where an index needs `region` to be read. */
+    trackUuid?: string;
+    /** Direct content children, in Arrangement order, even when folded. Group Tracks only. */
+    tracks?: TrackGetResult_TrackListEntry[];
+};
+
 /** Success payload of `track get`. */
 export interface TrackGetResult {
-    /** Number of clips (patterns) on the track. Omitted for the master bus and an empty slot, which hold no clips at all. */
+    /** Number of clips (patterns) on the track. Omitted for a Group Track, an Empty track and the master bus. */
     clipCount?: number;
-    /** Track color as a hex string, e.g. #ec4f44. Omitted for an empty slot and for the master, neither of which has one. */
+    /** Track color as a hex string, e.g. #eb4f44. Omitted for an empty slot and for the master, neither of which has one. */
     color?: string;
     /** Default articulation for new notes, as an articulation display name — the one a note added without an `articulation` inherits. Instrument tracks only; a track left on the default articulation reads as its display name, currently "Smart". */
     defaultArticulation?: string;
     /** Default lyric language. Sing tracks only. */
     defaultLanguage?: string;
+    /** Whether the group hides its descendants in the Arrangement. Group Tracks only. */
+    folded?: boolean;
     /** Whether this marker track is system-owned and so protected from user delete and rename. **Marker tracks only** — omitted for every other type, which cannot be protected at all, rather than reported false. */
     isProtected?: boolean;
-    /** Mixer settings, as `track get` reports them. Only `gain` is universal. The master bus carries a level and nothing else — `track set` refuses the other four on it — so the three it does not have are optional here rather than reported as neutral values it does not hold. */
+    /** Mixer settings, as `track get` reports them. Only `gain` is universal. The master bus carries a level and nothing else — `track set` refuses the other mixer writes on it. */
     mixer?: {
         /** Volume gain in **decibels**: -70 (effectively silent) to +6, with 0 = unity and negative values attenuating. The one setting the master bus has. The same range a write accepts; a value reported here can be handed straight back to `track set`. */
         gain: number;
-        /** Whether the track is muted. Omitted for the master. */
+        /** The track's own Mute switch. Omitted for the master. */
         mute?: boolean;
+        /** True when an ancestor Group Track is muted. Absent otherwise. */
+        mutedByGroup?: boolean;
         /** Stereo pan on the mixer's **±10 scale**: -10 (full left) to +10 (full right), 0 = center. This is the scale the mixer strip displays, NOT the normalized -1.0…1.0 pan convention some other DAWs use. Omitted for the master. */
         pan?: number;
         /** Whether the track is soloed. Omitted for the master. */
         solo?: boolean;
     };
+    /** UUID of the immediate Group Track containing this Arrangement row. Present for an Empty track inside a group as well as for an occupied row. */
+    parentTrackUuid?: string;
     /** Which system role a protected marker track fills: `sections` or `lyrics`. Stable and locale-independent, unlike `trackName`. **Protected marker tracks only.** */
     protectedRole?: string;
     /** Name the user explicitly set; empty string when using the default fallback. Omitted for an empty slot and for the master, neither of which can be renamed. */
@@ -9483,7 +12888,7 @@ export interface TrackGetResult {
         members?: {
             /** Instrument category name. Ensemble members only. */
             category?: string;
-            /** Member gain in dB: -50 to +20 (`ChoirSingerInfo::kGainRange` / `EnsembleInstrumentInfo::kGainRange`), with 0 = unity. The same value `choir get` / `ensemble get` report for the member. */
+            /** Member gain in dB: -50 to +20, with 0 = unity. The same value `choir get` / `ensemble get` report for the member. */
             gain: number;
             /** True when the member's voice has been adjusted away from the stock voice it started as. Choir members only. Equivalent to `saveState` being anything but `unmixed`. */
             isVoiceBlend?: boolean;
@@ -9504,9 +12909,9 @@ export interface TrackGetResult {
         metadata?: {
             /** Number of members in the group. */
             memberCount?: number;
-            /** Timing offset setting: a proportion of the engine's maximum doubling offset, 0 to 0.3, default 0.08 (`EnsembleConfigInfo::kOffsetRange`). Not a time. The UI shows it as 0% to 30%. */
+            /** Timing offset setting: a proportion of the engine's maximum doubling offset, 0 to 0.3, default 0.08. Not a time. The UI shows it as 0% to 30%. */
             offset?: number;
-            /** Stereo spread setting on the UI's Spread scale: 0 to 10, default 3 (`EnsembleConfigInfo::kSpreadRange`). Not a normalized 0 to 1 width. */
+            /** Stereo spread setting on the UI's Spread scale: 0 to 10, default 3. Not a normalized 0 to 1 width. */
             spread?: number;
         };
         /** Sound-source name. Non-choir/non-ensemble modes only. */
@@ -9524,48 +12929,127 @@ export interface TrackGetResult {
     };
     /** Sound-source name, as `track list` reports it: the source name for Sing and Instrument tracks, 'N-member choir'/'N-member ensemble' in choir/ensemble mode, empty for GenericMidi, which carries an external instrument instead. Omitted for the types that can have none. `soundSourceInfo` is the same thing in full; this is the one-line form, carried so this struct is a superset of the listing entry's. */
     soundSourceName?: string;
-    /** 0-based position, in the index space of `region`. Omitted for the master bus, which has no position in any region. */
+    /** 0-based position in `region`, unfolded in the Arrangement. Omitted for the master bus, which has no position in any region. */
     trackIndex?: number;
     /** Current display name. Omitted for the master bus, which carries no name of its own. */
     trackName?: string;
-    /** One of: Sing, Instrument, GenericMidi, Audio, Video, Marker, Chord, Empty (an arrangement slot holding no track), or Master. */
+    /** One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, Chord, Unsupported (a track a newer version of Studio made), Empty (an arrangement slot holding no track), or Master. */
     trackType: string;
     /** Track UUID in braces format, or `master` for the master bus. The definitive handle: it works in every region, where an index needs `region` to be read. Omitted for an empty arrangement slot, which has none to hand out. */
     trackUuid?: string;
+    /** Direct content children, in Arrangement order, even when folded. Group Tracks only. */
+    tracks?: TrackGetResult_TrackListEntry[];
+}
+
+/** Arguments for `track group`. */
+export interface TrackGroupParams {
+    /** Optional name of the new Group Track. */
+    name?: string;
+    /** Unfolded Arrangement rows to group, including Empty tracks. Mutually exclusive with `trackUuids`. */
+    trackIndices?: number[];
+    /** UUIDs of the Arrangement tracks to group. Omit both address forms to group the selected rows. */
+    trackUuids?: string[];
+}
+
+/** Success payload of `track group`. */
+export interface TrackGroupResult {
+    /** Full English name of the track's default note language. Present only when `track create`'s `source` built a Sing track — the one moment a track's language is decided. */
+    language?: string;
+    /** UUID of the parent Group Track, present when the track rests inside one. */
+    parentTrackUuid?: string;
+    /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', or 'marker'. */
+    region: string;
+    /** The sound source the track was created with. Present only when `track create`'s `source` put one there. */
+    soundSourceName?: string;
+    /** 0-based resting position, in the index space of `region`. */
+    trackIndex: number;
+    /** Display name the track came to rest with. */
+    trackName: string;
+    /** One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, or Unsupported (a track a newer version of Studio made). */
+    trackType: string;
+    /** UUID of the placed track, in braces format. For `duplicate` this is the copy's fresh UUID, not the original's. */
+    trackUuid: string;
 }
 
 /** Arguments for `track list`. */
 export interface TrackListParams {
-    /** Report empty tracks. Defaults to false. Two things are empty in this sense, and one flag covers both because a caller asking for the complete picture wants the whole of it: - **Empty arrangement slots** — the padding the arrangement maintains around its content tracks. One occupies an index, so a caller that reads a listing and then addresses index 4 can learn that index 4 is padding rather than guess. Reported with `trackType: "Empty"` and no `trackUuid`, because an empty slot has none to hand out. Every slot the arrangement holds is reported, which is the same range `track get` addresses once it accepts an empty target — so every index this answers with is one that verb answers for. Expect a nearly empty project to report most of a hundred of them. - **The contentless chord track** — every project carries one, it stays hidden in the UI until someone opens it and writes a chord into it, and a caller enumerating tracks is asking what the project HAS rather than what it structurally always has. No `type` spelling names an empty slot — it is a position in the arrangement rather than a kind of track — but this flag still answers to `type`, through the region each half lives in: the padding is added when `type` covers the arrangement at all (omitted, or naming at least one of `sing`/`instrument`/`genericMidi`/`audio`), and the chord track when `type` names `chord`. So a caller asking only about the pinned bands is not handed arrangement positions it did not ask about. Ordinary tracks are reported whether or not they hold clips — a Sing track someone just created is a track, and its name and sound source are most of what a caller wants from the listing. */
+    /** Include the Chord track when the chord region was requested and holds no clips. Arrangement results always list real tracks at their unfolded row indices. */
     includeEmpty?: boolean;
-    /** Track kinds to list. Repeatable. Omit for the arrangement's content tracks, which is what this answers when nothing names a pinned region. The spellings are `track create`'s, plus `chord`, which names the chord track — one project fixture that `track create` therefore refuses. */
+    /** Track kinds to list. Repeatable. Omit for the arrangement's content tracks, which is what this answers when nothing names a pinned region. Accepts sing, instrument, genericMidi, audio, group, video, marker and chord. Keeps matching tracks and the Group Tracks that contain them. */
     type?: string[];
 }
 
+/** One entry in the `track list` tree. */
+export type TrackListResult_TrackListEntry = {
+    /** Number of clips on the track. Omitted for a Group Track. */
+    clipCount?: number;
+    /** Whether the group hides its descendants in the Arrangement. Group Tracks only. */
+    folded?: boolean;
+    /** Whether this marker track is system-owned and so protected from user delete and rename. **Marker tracks only** — omitted for every other type, which cannot be protected at all, rather than reported false. */
+    isProtected?: boolean;
+    /** Which system role a protected marker track fills: `sections` or `lyrics`. Stable and locale-independent, unlike `trackName`, which is the localized display string derived from it. Reported because it is the idempotency key `track ensure-system` is addressed by: without it, the only way to learn which marker track holds which role is to call `track ensure-system` again and read back the id, turning an observation into a write-shaped probe. **Protected marker tracks only** — omitted for an ordinary one, which fills no role. */
+    protectedRole?: string;
+    /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', 'marker', or 'chord'. 'chord' holds the one chord track at index 0. It is reported as its own region rather than as an arrangement position because the arrangement does not contain it, and an index read against the wrong space names an unrelated track. */
+    region: string;
+    /** Sound-source name for Sing and Instrument tracks; 'N-member choir'/'N-member ensemble' in choir/ensemble mode; empty for GenericMidi, which carries an external instrument instead. Omitted for the types that can have none: Audio, Group, Video, Marker and Chord. */
+    soundSourceName?: string;
+    /** 0-based position, in the index space of `region`. In the Arrangement this is the unfolded row, including gaps for Empty tracks. */
+    trackIndex: number;
+    /** Current display name. */
+    trackName?: string;
+    /** Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, Chord, or Unsupported: a track a newer version of Studio made, which can be moved, copied and deleted but not edited or rendered. No `type` filter names it. */
+    trackType: string;
+    /** Track UUID in braces format. The definitive handle: it works in every region, where an index needs `region` to be read. */
+    trackUuid?: string;
+    /** Direct content children, in Arrangement order, even when folded. Group Tracks only. */
+    tracks?: TrackListResult_TrackListEntry[];
+};
+
 /** Success payload of `track list`. */
 export interface TrackListResult {
-    /** How many of the reported tracks are content tracks — everything except the empty arrangement slots `includeEmpty` adds. It coincides with the length of `tracks` until `includeEmpty` puts empty slots in the array. A caller that wants the array's length reads the array. */
+    /** Number of tracks returned at all depths, including ancestor groups. */
     contentTrackCount: number;
-    /** The matching tracks: the arrangement in its own order, then the video band, then the marker band, then the chord track. */
+    /** The Arrangement tree, followed by the requested Video and Marker regions and the Chord track. */
+    tracks: TrackListResult_TrackListEntry[];
+}
+
+/** Arguments for `track move`. */
+export interface TrackMoveParams {
+    /** Insert as siblings after this track's entire subtree, addressed by UUID. */
+    after?: string;
+    /** Insert as siblings before this track, addressed by UUID. */
+    before?: string;
+    /** Append after the last child row of this Group Track, addressed by UUID. */
+    into?: string;
+    /** Index space of `trackIndices`: `arrangement` (default), `video`, or `marker`. */
+    region?: string;
+    /** When true, place tracks after the last top-level Arrangement track. */
+    toTopLevel?: boolean;
+    /** Indices of tracks to move, in `region`. Mutually exclusive with `trackUuids`. */
+    trackIndices?: number[];
+    /** UUIDs of tracks to move, all in one region. */
+    trackUuids?: string[];
+}
+
+/** Success payload of `track move`. */
+export interface TrackMoveResult {
     tracks: {
-        /** Number of clips (patterns) on the track. Omitted for an empty slot, which is a position rather than a track and so holds none. */
-        clipCount?: number;
-        /** Whether this marker track is system-owned and so protected from user delete and rename. **Marker tracks only** — omitted for every other type, which cannot be protected at all, rather than reported false. */
-        isProtected?: boolean;
-        /** Which system role a protected marker track fills: `sections` or `lyrics`. Stable and locale-independent, unlike `trackName`, which is the localized display string derived from it. Reported because it is the idempotency key `track ensure-system` is addressed by: without it, the only way to learn which marker track holds which role is to call `track ensure-system` again and read back the id, turning an observation into a write-shaped probe. **Protected marker tracks only** — omitted for an ordinary one, which fills no role. */
-        protectedRole?: string;
-        /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', 'marker', or 'chord'. 'chord' holds the one chord track at index 0. It is reported as its own region rather than as an arrangement position because the arrangement does not contain it, and an index read against the wrong space names an unrelated track. */
+        /** Full English name of the track's default note language. Present only when `track create`'s `source` built a Sing track — the one moment a track's language is decided. */
+        language?: string;
+        /** UUID of the parent Group Track, present when the track rests inside one. */
+        parentTrackUuid?: string;
+        /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', or 'marker'. */
         region: string;
-        /** Sound-source name for Sing and Instrument tracks; 'N-member choir'/'N-member ensemble' in choir/ensemble mode; empty for GenericMidi, which carries an external instrument instead. Omitted for the types that can have none: Audio, Video, Marker and Chord. */
+        /** The sound source the track was created with. Present only when `track create`'s `source` put one there. */
         soundSourceName?: string;
-        /** 0-based position, in the index space of `region`. */
+        /** 0-based resting position, in the index space of `region`. */
         trackIndex: number;
-        /** Current display name. Omitted for an empty slot, which nobody named. */
-        trackName?: string;
-        /** One of: Sing, Instrument, GenericMidi, Audio, Video, Marker, Chord, or Empty for a slot `includeEmpty` added. An `Empty` row carries this, `trackIndex` and `region` and nothing else: a slot is a position that holds no track, so every other field here is a property of a track it does not have. It is the same shape `track get` answers with for that slot, so the two verbs never describe one position two ways. */
+        /** Display name the track came to rest with. */
+        trackName: string;
+        /** One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, or Unsupported (a track a newer version of Studio made). */
         trackType: string;
-        /** Track UUID in braces format. The definitive handle: it works in every region, where an index needs `region` to be read. Omitted for an empty arrangement slot, which `includeEmpty` adds and which has no handle to hand out. Absence is the honest answer there — the alternative is a value that names padding the arrangement replaces the moment someone creates a track. */
-        trackUuid?: string;
+        /** UUID of the placed track, in braces format. For `duplicate` this is the copy's fresh UUID, not the original's. */
+        trackUuid: string;
     }[];
 }
 
@@ -9597,6 +13081,8 @@ export interface TrackReorderParams {
 export interface TrackReorderResult {
     /** Full English name of the track's default note language. Present only when `track create`'s `source` built a Sing track — the one moment a track's language is decided. */
     language?: string;
+    /** UUID of the parent Group Track, present when the track rests inside one. */
+    parentTrackUuid?: string;
     /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', or 'marker'. */
     region: string;
     /** The sound source the track was created with. Present only when `track create`'s `source` put one there. */
@@ -9605,7 +13091,7 @@ export interface TrackReorderResult {
     trackIndex: number;
     /** Display name the track came to rest with. */
     trackName: string;
-    /** One of: Sing, Instrument, GenericMidi, Audio, Video, Marker. */
+    /** One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, or Unsupported (a track a newer version of Studio made). */
     trackType: string;
     /** UUID of the placed track, in braces format. For `duplicate` this is the copy's fresh UUID, not the original's. */
     trackUuid: string;
@@ -9633,7 +13119,7 @@ export interface TrackResolveResult {
         trackIndex?: number;
         /** Current display name — enough to render a human-readable label without a second call. Absent on a miss, and for the master bus, which carries no name of its own. */
         trackName?: string;
-        /** One of: Sing, Instrument, GenericMidi, Audio, Video, Marker, Chord, Empty, or Master. Absent on a miss. */
+        /** One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, Chord, Unsupported (a track a newer version of Studio made), Empty, or Master. Absent on a miss. */
         trackType?: string;
         /** Track UUID in braces format, or `master`. Absent for an empty arrangement slot, which has none, and for a miss addressed by index. */
         trackUuid?: string;
@@ -9642,19 +13128,21 @@ export interface TrackResolveResult {
 
 /** Arguments for `track set`. */
 export interface TrackSetParams {
-    /** Palette color hex string, e.g. `#EC4F44`. Must be one of the values `color-palette` returns. Also affects the default color for new clips on this track. The master bus has no color. */
+    /** Palette color hex string, e.g. `#EB4F44`. Must be one of the values `color-palette` returns. Also affects the default color for new clips on this track. The master bus has no color. */
     color?: string;
+    /** Set the fold state of a Group Track. A fold affects the Arrangement view and adds no undo entry. Its descendants keep their unfolded indices. */
+    folded?: boolean;
     /** Volume gain in **decibels**: -70 (effectively silent) to +6, with 0 = unity and negative values attenuating. Out-of-range values are refused with `INVALID_ARG`, not clamped. The only property the master bus accepts. */
     gain?: number;
     /** Whether the track monitors its live input. The master bus has no monitor switch, and this field lands no undo entry. */
     monitor?: boolean;
-    /** Mute the track (true) or unmute (false). When muted the track is silenced but still renders. The master bus has no mute. */
+    /** Set the addressed track's own Mute switch. The master bus has no mute. */
     mute?: boolean;
     /** Stereo pan on the mixer's **±10 scale**: -10 (full left) to +10 (full right), 0 = center. This is the scale the mixer strip displays, NOT the normalized -1.0…1.0 pan convention some other DAWs use. The master bus has no pan. */
     pan?: number;
     /** Which index space `trackIndex` counts in: `arrangement` (the default), `video`, `marker`, or `chord`. The regions are isolated index spaces (ADR 0104), so an index read against the wrong one names an unrelated track. Ignored beside `trackUuid`, which needs no region. */
     region?: string;
-    /** Solo the track (true) or unsolo (false). When any track is soloed, all non-soloed tracks are effectively muted. The master bus has no solo. */
+    /** Set this track's Solo switch. Soloing a Group Track plays its existing mix. The master bus has no solo. */
     solo?: boolean;
     /** 0-based position in `region` (users see arrangement tracks numbered from 1). Mutually exclusive with `trackUuid` — the master bus has no index, so `trackUuid: "master"` is how you reach it. */
     trackIndex?: number;
@@ -9715,6 +13203,38 @@ export interface TrackSetLanguageParams {
     trackUuid?: string;
 }
 
+/** Arguments for `track ungroup`. */
+export interface TrackUngroupParams {
+    /** Index space for trackIndex. Defaults to arrangement. */
+    region?: string;
+    /** Unfolded Arrangement row of the Group Track. Mutually exclusive with trackUuid. */
+    trackIndex?: number;
+    /** UUID of the Group Track to dissolve. */
+    trackUuid?: string;
+}
+
+/** Success payload of `track ungroup`. */
+export interface TrackUngroupResult {
+    tracks: {
+        /** Full English name of the track's default note language. Present only when `track create`'s `source` built a Sing track — the one moment a track's language is decided. */
+        language?: string;
+        /** UUID of the parent Group Track, present when the track rests inside one. */
+        parentTrackUuid?: string;
+        /** Which index space `trackIndex` counts in: 'arrangement' (the main track list), 'video', or 'marker'. */
+        region: string;
+        /** The sound source the track was created with. Present only when `track create`'s `source` put one there. */
+        soundSourceName?: string;
+        /** 0-based resting position, in the index space of `region`. */
+        trackIndex: number;
+        /** Display name the track came to rest with. */
+        trackName: string;
+        /** One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, or Unsupported (a track a newer version of Studio made). */
+        trackType: string;
+        /** UUID of the placed track, in braces format. For `duplicate` this is the copy's fresh UUID, not the original's. */
+        trackUuid: string;
+    }[];
+}
+
 /** The `track` operations, mirroring the canonical operation tree 1:1, and the subscription that reports when the subject changes. */
 export interface TrackOperations {
     /**
@@ -9746,7 +13266,7 @@ export interface TrackOperations {
     auditionNoteOn(params: TrackAuditionNoteOnParams, options?: MutatingCallOptions): Promise<void>;
 
     /**
-     * Create a track of any creatable type, optionally at a given position.
+     * Create a track at the top level, inside a named Group Track or in a pinned band.
      *
      * Requires the `track.write` capability.
      */
@@ -9767,18 +13287,32 @@ export interface TrackOperations {
     duplicate(params?: TrackDuplicateParams, options?: MutatingCallOptions): Promise<TrackDuplicateResult>;
 
     /**
-     * Get comprehensive metadata for one track, by uuid or by index and region.
+     * Get comprehensive metadata for one track, by uuid or by index and region. Includes children for a Group Track and the parent for a row inside a group.
      *
      * Requires the `track.read` capability.
      */
     get(params?: TrackGetParams, options?: CallOptions): Promise<TrackGetResult>;
 
     /**
-     * List tracks with their basic metadata and total count, optionally filtered to given track types.
+     * Group Arrangement rows, preserving their relative order, and optionally name the new group.
+     *
+     * Requires the `track.write` capability.
+     */
+    group(params?: TrackGroupParams, options?: MutatingCallOptions): Promise<TrackGroupResult>;
+
+    /**
+     * List the Arrangement tree with each Group Track's children and the total track count. Filtering keeps the ancestor groups of matching tracks.
      *
      * Requires the `track.read` capability.
      */
     list(params?: TrackListParams, options?: CallOptions): Promise<TrackListResult>;
+
+    /**
+     * Move tracks together in their existing order, carrying each Group Track's subtree. In the Arrangement, choose their parent or an anchor track. In the Video and Marker regions, use an anchor in the same region. If a move hides a selected track inside a folded group, selection follows the visible Group Track head.
+     *
+     * Requires the `track.write` capability.
+     */
+    move(params?: TrackMoveParams, options?: MutatingCallOptions): Promise<TrackMoveResult>;
 
     /**
      * Rename a track. Pass an empty string to restore the default name.
@@ -9788,7 +13322,7 @@ export interface TrackOperations {
     rename(params: TrackRenameParams, options?: MutatingCallOptions): Promise<void>;
 
     /**
-     * Move a track to another position within its own region.
+     * Deprecated. Use `track move`. Reorder a track within its current parent and region.
      *
      * Requires the `track.write` capability.
      */
@@ -9802,7 +13336,7 @@ export interface TrackOperations {
     resolve(params?: TrackResolveParams, options?: CallOptions): Promise<TrackResolveResult>;
 
     /**
-     * Update a track's mixer and display properties (color, pan, gain, mute, solo, monitor).
+     * Update a track's mixer and display properties, including a Group Track's fold.
      *
      * Requires the `track.write` capability.
      */
@@ -9821,6 +13355,13 @@ export interface TrackOperations {
      * Requires the `track.write` capability.
      */
     setLanguage(params: TrackSetLanguageParams, options?: MutatingCallOptions): Promise<void>;
+
+    /**
+     * Promote a Group Track's children to its parent and return their new placements.
+     *
+     * Requires the `track.write` capability.
+     */
+    ungroup(params?: TrackUngroupParams, options?: MutatingCallOptions): Promise<TrackUngroupResult>;
 
     /**
      * A track was added, removed, reordered, renamed, or had a mixer property
@@ -9848,7 +13389,7 @@ export interface TransportLoopResult {
     fingerprint: Fingerprint;
     /** Whether a loop region has been configured at all. */
     isValid: boolean;
-    /** The unit the loop region is authoritative in. Always `tick`: `Project::loop()` stores the bounds as ticks, so the seconds reported beside them are conversions under the current tempo curve. */
+    /** The unit the loop region is authoritative in. Always `tick`: the project stores the loop bounds as ticks, so the seconds reported beside them are conversions under the current tempo curve. */
     nativeUnit: 'tick';
     /** `startTick` in seconds, under the current tempo curve. A conversion, so a tempo edit moves it while `startTick` stays put. Reported because a caller looping over video or aligning to a wall-clock cue reads the region in seconds, and the conversion needs the tempo curve (ADR 0032 §3). */
     startSec: number;
@@ -9886,7 +13427,7 @@ export interface TransportSetLoopParams {
 
 /** Success payload of `transport state`. */
 export interface TransportStateResult {
-    /** The unit the playhead is authoritative in. Always `second`: playback position is wall clock the audio engine holds directly (`Playback::playbackPosition()`), so the tick reported beside it is that instant put back through the tempo curve. This group's two dual-unit pairs are native in OPPOSITE units, which is why each names its own enum instead of sharing one: the playhead is seconds and the loop region is ticks, so a single `transport.nativeUnit` would be wrong for one of them. Nothing but the wire says which value a consumer may round. */
+    /** The unit the playhead is authoritative in. Always `second`: playback position is wall clock the audio engine holds directly, so the tick reported beside it is that instant put back through the tempo curve. This group's two dual-unit pairs are native in OPPOSITE units, which is why each names its own enum instead of sharing one: the playhead is seconds and the loop region is ticks, so a single `transport.nativeUnit` would be wrong for one of them. Nothing but the wire says which value a consumer may round. */
     nativeUnit: 'second';
     /** Current playback head position in seconds from the start of the project. The exact value — the playhead is second-native. */
     position: number;
@@ -10071,6 +13612,8 @@ export interface UiShowSpecialTrackParams {
 
 /** Arguments for `ui show-window`. */
 export interface UiShowWindowParams {
+    /** Bring Studio and the window to the front, taking focus from whatever app the user is in. Off by default: the window appears in Studio without bringing Studio forward, so an agent working beside the user does not pull them out of the app they are typing in (ADR 0179 §3). */
+    focus?: boolean;
     /** The tool windows `ui show-window` / `ui hide-window` take one of. */
     window: 'video-monitor';
 }
@@ -10085,7 +13628,7 @@ export interface UiOperations {
     get(options?: CallOptions): Promise<UiGetResult>;
 
     /**
-     * Hide a dockable panel (mixer, fx, mv, v2m).
+     * Hide a dockable panel (mixer, fx, mv, v2m). Hiding fx collapses the bottom region while it shows Plugins, and leaves the Editor alone.
      *
      * Requires the `ui.control` capability.
      */
@@ -10106,7 +13649,7 @@ export interface UiOperations {
     hideWindow(params: UiHideWindowParams, options?: MutatingCallOptions): Promise<void>;
 
     /**
-     * Show a dockable panel (mixer, fx, mv, v2m). Showing mv or v2m closes the other.
+     * Show a dockable panel (mixer, fx, mv, v2m). Showing mv or v2m closes the other. Showing fx expands the bottom region on Plugins, or switches it there from the Editor.
      *
      * Requires the `ui.control` capability.
      */
@@ -10160,7 +13703,7 @@ export interface VocalparamLayersResult {
     paramCount: number;
     /** One row per parameter, in panel order: the vocal-control pill's lanes first, then the Advanced fold's parameters. A parameter this generation does not support is present with an empty `layers` list, so the matrix stays a full grid rather than a set a consumer has to diff. */
     params: {
-        /** False when the parameter cannot be read or written on this clip — either the engine generation has no such parameter, or this surface does not carry it yet. `layers` is then empty and `unavailableReason` says why. True does not imply a writable layer, or any layer: `pitch` is available and reports an empty `layers`, because its effective curve is readable while its storage has no layer a write could name. Test `layers` for what can be written, never `available`. */
+        /** False when the parameter cannot be read or written on this clip — either the engine generation has no such parameter, or this surface does not carry it yet. `layers` is then empty and `unavailableReason` says why. True says the parameter exists on this clip, and nothing more. It does not imply a writable layer, or any layer: `layers` names what a write can address, and each entry's `access` says whether a write may land there. Test those, never `available`. */
         available: boolean;
         /** The parameter's display name, as the vocal-control panel shows it. */
         displayName: string;
@@ -10168,22 +13711,27 @@ export interface VocalparamLayersResult {
         layers: {
             /** Whether a layer can be written, on this clip's engine generation. The two are exclusive: `read-write` names a layer `vocalparam write` may target, `read-only` one it always refuses. The merged `effective` curve is `read-only` on every generation. */
             access: 'read-only' | 'read-write';
-            /** One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` is a multiplier over what lies under it. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable. */
+            /** One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` composes with what lies under it the way its `role` says: it scales on the four parameters that have a `direct` sibling, and adds on `formant`, which has none. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable. */
             layer: 'baseline' | 'user' | 'envelope' | 'direct' | 'global' | 'effective';
-            /** What the layer contributes to the merge: `analyzed-pristine` (the model's unconditioned production), `synthesized-default` (the engine's own curve), `override` (drawn values that win where present), `multiplier` (scales what is under it), `offset` (a control lane's scalar lift over its drawn points), or `merged` (the effective curve). */
+            /** What the layer contributes to the merge: `analyzed-pristine` (the model's unconditioned production), `synthesized-default` (the engine's own curve), `override` (drawn values that win where present), `multiplier` (scales what is under it), `offset` (adds to what is under it instead of scaling it — a control lane's scalar lift over its drawn points, or `formant`'s envelope), or `merged` (the effective curve). */
             role: string;
             /** The shape a layer's points take, declared on every layer so a consumer introspects it rather than special-casing by parameter. The verbs follow the declaration: `posBegin` and the two-consecutive-tick run rule are `dense`-only. `effective` is `dense` and read-only wherever the parameter has a merge — shape polymorphism only ever touches writable layers. */
             shape: 'dense' | 'points' | 'scalar';
             /** True when the layer carries values only where drawn, with gaps elsewhere (a gap is `null` under `encoding: json`, a NaN bit pattern under `base64`, a `[tick, null]` marker in a `points` layer). */
             sparse: boolean;
+            /** Inclusive bounds of a legal value, in the scale of whatever declares it — a parameter, or one layer of it where the layer's values are in another space (see `LayerDeclaration.valueRange`, which is what a write to that layer is validated against). */
+            valueRange?: {
+                max?: number;
+                min?: number;
+            };
         }[];
-        /** The parameter's id in the flat roster: one this tree owns (`energy`, `tension`, `air`, `falsetto`, `formant`, `pitch`), `dynamic` for the merged Dynamic envelope, or a control name the backend publishes for this clip's singer. */
+        /** The parameter's id in the flat roster: one this tree owns (`energy`, `tension`, `air`, `falsetto`, `formant`), `dynamic` for the merged Dynamic envelope, or a control name the backend publishes for this clip's singer. */
         param: string;
-        /** Which value space the numbers live in: `model` is SingingMamba's [0,1] model scale, `envelope` is Verse24's multiplier space, `semitones` is absolute pitch on MIDI numbering, and `control` is a vocal control's own range (see `valueRange`: [0, 1.25] for a lane, [-1, +1] for `dynamic`). Never conflate them (ADR 0073 §3). */
+        /** Which value space the numbers live in: `model` is SingingMamba's [0,1] model scale, `envelope` is Verse24's envelope space, and `control` is a vocal control's own range (see `valueRange`: [0, 1.25] for a lane, [-1, +1] for `dynamic`). Never conflate them (ADR 0073 §3). `envelope` does not name one neutral value: it is a multiplier around 1.0 on the four parameters that scale, and an offset around 0 on `formant`, which adds. Read `valueRange` rather than assuming 1.0. */
         scale?: string;
         /** Present only when `available` is false: why the parameter cannot be used here, in one sentence. */
         unavailableReason?: string;
-        /** Inclusive bounds of a legal value in a parameter's scale. */
+        /** Inclusive bounds of a legal value, in the scale of whatever declares it — a parameter, or one layer of it where the layer's values are in another space (see `LayerDeclaration.valueRange`, which is what a write to that layer is validated against). */
         valueRange?: {
             max?: number;
             min?: number;
@@ -10197,15 +13745,15 @@ export interface VocalparamLayersResult {
 export interface VocalparamReadParams {
     /** Clip id, as reported by `clip list` (braced form). */
     clipUuid: string;
-    /** Wire encoding of a dense point payload. `json` is the default: points travel as a plain array of numbers with `null` at a gap, which costs nothing to read with `jq` and keeps a curve inspectable without tooling. `base64` travels as the self-describing little-endian envelope (see `PointsEnvelope`), a gap a NaN bit pattern — bit-exact and compact, which is what a long curve wants. The encoding applies to `dense` layers only: a `points` layer always travels as `[[tick, value], …]` JSON anchors and a `scalar` layer as a bare JSON number, whatever this argument says — their ticks and shape are self-describing, so there is nothing to encode. */
+    /** Wire encoding of a dense point payload. `json` is the default: points travel as a plain array of numbers with `null` at a gap, which costs nothing to read with `jq` and keeps a curve inspectable without tooling. `base64` travels as the self-describing little-endian envelope (see `PointsEnvelope`), a gap a NaN bit pattern — bit-exact and compact, which is what a long curve wants. The encoding applies to `dense` payloads only: a points-shaped payload always travels as `[[tick, value], …]` JSON anchors whatever this argument says — its ticks and shape are self-describing, so there is nothing to encode. Declared here because more than one group carries a curve read: the `vocalparam` layer surface and the `vocalpitch` level surface both take it (`vocalparam read` / `write`, `vocalpitch read`). */
     encoding?: 'json' | 'base64';
-    /** One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` is a multiplier over what lies under it. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable. */
+    /** One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` composes with what lies under it the way its `role` says: it scales on the four parameters that have a `direct` sibling, and adds on `formant`, which has none. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable. */
     layer?: 'baseline' | 'user' | 'envelope' | 'direct' | 'global' | 'effective';
     /** The parameter to read — any id the roster lists: one this tree owns, `dynamic`, or a control the singer publishes. See `vocalparam layers` for what this clip has. */
     param: string;
     /** First clip-local tick to read. Defaults to the clip's visible start. Bounds a `dense` layer's grid and a `points` layer's anchors alike. */
     rangeBegin?: number;
-    /** Clip-local tick to read up to, exclusive. Defaults to the clip's visible end. */
+    /** Clip-local tick to read up to, exclusive. Defaults to the clip's visible end. A window reaching past the clip's full length is clamped to it, so "all of it" can be asked for as any number larger than the clip; `count` then says how much came back. */
     rangeEnd?: number;
 }
 
@@ -10213,7 +13761,7 @@ export interface VocalparamReadParams {
 export interface VocalparamReadResult {
     /** The clip read from. */
     clipUuid: string;
-    /** Elements per `dense` layer: one per clip-local tick, so the last covers tick `posBegin + count - 1`. */
+    /** Elements per `dense` layer: one per clip-local tick, so the last covers tick `posBegin + count - 1`. `rangeEnd - rangeBegin` for a window inside the clip, and less for one reaching past its full length, which is clamped. */
     count: number;
     /** The parameter's display name, as the vocal-control panel shows it. */
     displayName: string;
@@ -10226,7 +13774,7 @@ export interface VocalparamReadResult {
             begin: number;
             end: number;
         }[];
-        /** One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` is a multiplier over what lies under it. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable. */
+        /** One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` composes with what lies under it the way its `role` says: it scales on the four parameters that have a `direct` sibling, and adds on `formant`, which has none. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable. */
         layer: 'baseline' | 'user' | 'envelope' | 'direct' | 'global' | 'effective';
         /** The layer's values, in the layer's declared `shape`: for `dense`, one value per clip-local tick from `posBegin` — a plain array under `encoding: json` (`null` at a gap), a `PointsEnvelope` under `base64` (a NaN bit pattern at a gap); for `points`, `[[tick, value], …]` anchors with `[tick, null]` gap markers; for `scalar`, one bare number. No IDL type spans these shapes, so this field is declared `json` — see `PointsEnvelope`'s doc comment. */
         points: unknown;
@@ -10236,6 +13784,11 @@ export interface VocalparamReadResult {
         shape: 'dense' | 'points' | 'scalar';
         /** See `LayerDeclaration.sparse`. */
         sparse: boolean;
+        /** Inclusive bounds of a legal value, in the scale of whatever declares it — a parameter, or one layer of it where the layer's values are in another space (see `LayerDeclaration.valueRange`, which is what a write to that layer is validated against). */
+        valueRange?: {
+            max?: number;
+            min?: number;
+        };
     };
     /** The clip's singer engine generation. */
     engineGeneration: string;
@@ -10250,7 +13803,7 @@ export interface VocalparamReadResult {
             begin: number;
             end: number;
         }[];
-        /** One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` is a multiplier over what lies under it. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable. */
+        /** One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` composes with what lies under it the way its `role` says: it scales on the four parameters that have a `direct` sibling, and adds on `formant`, which has none. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable. */
         layer: 'baseline' | 'user' | 'envelope' | 'direct' | 'global' | 'effective';
         /** The layer's values, in the layer's declared `shape`: for `dense`, one value per clip-local tick from `posBegin` — a plain array under `encoding: json` (`null` at a gap), a `PointsEnvelope` under `base64` (a NaN bit pattern at a gap); for `points`, `[[tick, value], …]` anchors with `[tick, null]` gap markers; for `scalar`, one bare number. No IDL type spans these shapes, so this field is declared `json` — see `PointsEnvelope`'s doc comment. */
         points: unknown;
@@ -10260,6 +13813,11 @@ export interface VocalparamReadResult {
         shape: 'dense' | 'points' | 'scalar';
         /** See `LayerDeclaration.sparse`. */
         sparse: boolean;
+        /** Inclusive bounds of a legal value, in the scale of whatever declares it — a parameter, or one layer of it where the layer's values are in another space (see `LayerDeclaration.valueRange`, which is what a write to that layer is validated against). */
+        valueRange?: {
+            max?: number;
+            min?: number;
+        };
     }[];
     /** The parameter read. */
     param: string;
@@ -10272,99 +13830,18 @@ export interface VocalparamReadResult {
         begin: number;
         end: number;
     }[];
-    /** Inclusive bounds of a legal value in a parameter's scale. */
+    /** Inclusive bounds of a legal value, in the scale of whatever declares it — a parameter, or one layer of it where the layer's values are in another space (see `LayerDeclaration.valueRange`, which is what a write to that layer is validated against). */
     valueRange?: {
         max?: number;
         min?: number;
     };
 }
 
-/** Arguments for `vocalparam set-voicing`. */
-export interface VocalparamSetVoicingParams {
-    /** First clip-local tick to write, inclusive. Fractional ticks are kept. */
-    begin: number;
-    /** Clip id, as reported by `clip list` (braced form). */
-    clipUuid: string;
-    /** Clip-local tick to write up to, exclusive. Must exceed `begin`: a span of zero width pins nothing, and accepting it silently would report a write that did not happen. */
-    end: number;
-    /** The three states a voicing override can be in (ADR 0153 §6). `auto` is the **absence** of an override rather than a third stored value: the singer's derived voicing stands there, and writing `auto` erases whatever was pinned instead of pinning something else. So `vocalparam voicing` never reports an `auto` span — a tick no span covers is `auto` — and the two spellings of "nothing here" cannot disagree. */
-    mode: 'auto' | 'voiced' | 'unvoiced';
-}
-
-/** Success payload of `vocalparam set-voicing`. */
-export interface VocalparamSetVoicingResult {
-    /** The clip written to. */
-    clipUuid: string;
-    /** The clip's voicing token *after* the write — what to carry into the next guarded write without re-reading. */
-    fingerprint: Fingerprint;
-    /** The three states a voicing override can be in (ADR 0153 §6). `auto` is the **absence** of an override rather than a third stored value: the singer's derived voicing stands there, and writing `auto` erases whatever was pinned instead of pinning something else. So `vocalparam voicing` never reports an `auto` span — a tick no span covers is `auto` — and the two spellings of "nothing here" cannot disagree. */
-    mode: 'auto' | 'voiced' | 'unvoiced';
-    /** A half-open clip-local tick span `[begin, end)` in **fractional** ticks. `f64` where the sibling `TickRange` is `i32`, because the voicing mask stores its bounds verbatim rather than using them to address a per-tick cell, and the gestures that write it land wherever the pointer was. Rounding a stored bound to an integer on the way out would report an edge the clip does not have, and feeding that back in would move it. */
-    requested: {
-        /** Inclusive. */
-        begin: number;
-        /** Exclusive. */
-        end: number;
-    };
-    /** What stands over `requested` **after** the write — the whole answer to "what landed". A write is clipped to the pitch curve under it, so a span straddling the edge of a drawn region lands only over the drawn part, and this reports which part that was. Empty after an `auto` write, which pins nothing by definition. */
-    spans: {
-        /** Inclusive. */
-        begin: number;
-        /** Exclusive. */
-        end: number;
-        /** What a *stored* span's mode can be: `VoicingMode` minus `auto`. A narrower roster than the one a write accepts, for the same reason `WritableLayerName` is narrower than `ParamLayerName`: a type that admits a value the host never produces lies about the operation, and here it would push an impossible branch onto every consumer. `auto` is the absence of an override, so an override can never carry it — and saying so in the declaration makes it a fact a generated binding can rely on rather than a sentence in a doc comment. */
-        mode: 'voiced' | 'unvoiced';
-    }[];
-}
-
-/** Arguments for `vocalparam voicing`. */
-export interface VocalparamVoicingParams {
-    /** Clip id, as reported by `clip list` (braced form). */
-    clipUuid: string;
-    /** First clip-local tick to report. Defaults to the clip's visible start. */
-    rangeBegin?: number;
-    /** Clip-local tick to report up to, exclusive. Defaults to the clip's visible end. */
-    rangeEnd?: number;
-}
-
-/** Success payload of `vocalparam voicing`. */
-export interface VocalparamVoicingResult {
-    /** The clip read from. */
-    clipUuid: string;
-    /** Content token for this clip's voicing mask (ADR 0088 §5). Carry it into `vocalparam set-voicing`'s reserved `fingerprint` argument to fail STALE_WRITE rather than overwrite an edit that landed in between. */
-    fingerprint: Fingerprint;
-    /** First clip-local tick reported. */
-    rangeBegin: number;
-    /** Clip-local tick reported up to, exclusive. */
-    rangeEnd: number;
-    /** What is **stored**: the explicit overrides, clipped to the window, ascending and non-overlapping. Empty means nothing is pinned here, not that the singer is silent here. */
-    spans: {
-        /** Inclusive. */
-        begin: number;
-        /** Exclusive. */
-        end: number;
-        /** What a *stored* span's mode can be: `VoicingMode` minus `auto`. A narrower roster than the one a write accepts, for the same reason `WritableLayerName` is narrower than `ParamLayerName`: a type that admits a value the host never produces lies about the operation, and here it would push an impossible branch onto every consumer. `auto` is the absence of an override, so an override can never carry it — and saying so in the declaration makes it a fact a generated binding can rely on rather than a sentence in a doc comment. */
-        mode: 'voiced' | 'unvoiced';
-    }[];
-    /** What a write would be **allowed** to pin: the clip-local ticks the pitch curve has support over, as half-open spans. `vocalparam set-voicing` refuses a span this does not reach, so this is where to look after a refusal rather than guessing. */
-    support: {
-        /** Inclusive. */
-        begin: number;
-        /** Exclusive. */
-        end: number;
-    }[];
-    /** What **results**: the clip-local tick ranges the singer produces no voiced sound in, derived voicing and stored overrides merged. The same field, computed the same way, as `vocalparam read`'s `unvoiced` — one spelling, so a consumer never has to reconcile two. */
-    unvoiced: {
-        begin: number;
-        end: number;
-    }[];
-}
-
 /** Arguments for `vocalparam write`. */
 export interface VocalparamWriteParams {
     /** Clip id, as reported by `clip list` (braced form). */
     clipUuid: string;
-    /** Wire encoding of a dense point payload. `json` is the default: points travel as a plain array of numbers with `null` at a gap, which costs nothing to read with `jq` and keeps a curve inspectable without tooling. `base64` travels as the self-describing little-endian envelope (see `PointsEnvelope`), a gap a NaN bit pattern — bit-exact and compact, which is what a long curve wants. The encoding applies to `dense` layers only: a `points` layer always travels as `[[tick, value], …]` JSON anchors and a `scalar` layer as a bare JSON number, whatever this argument says — their ticks and shape are self-describing, so there is nothing to encode. */
+    /** Wire encoding of a dense point payload. `json` is the default: points travel as a plain array of numbers with `null` at a gap, which costs nothing to read with `jq` and keeps a curve inspectable without tooling. `base64` travels as the self-describing little-endian envelope (see `PointsEnvelope`), a gap a NaN bit pattern — bit-exact and compact, which is what a long curve wants. The encoding applies to `dense` payloads only: a points-shaped payload always travels as `[[tick, value], …]` JSON anchors whatever this argument says — its ticks and shape are self-describing, so there is nothing to encode. Declared here because more than one group carries a curve read: the `vocalparam` layer surface and the `vocalpitch` level surface both take it (`vocalparam read` / `write`, `vocalpitch read`). */
     encoding?: 'json' | 'base64';
     /** A layer `vocalparam write` may target: `ParamLayerName` minus `effective`. `effective` is the merged curve and is never writable (ADR 0085) — the merge rule is engine-owned, and a consumer that could write the merged result would be reimplementing it. Sharing one layer roster with the read side would make a write's schema advertise a value the host always refuses, which is a type that lies about what the operation accepts; so the write side declares its own roster and the value is refused at decode rather than by a handler branch. The roster is still not the availability: `vocalparam layers` marks which of these this clip's generation actually lets you write. */
     layer: 'baseline' | 'user' | 'envelope' | 'direct' | 'global';
@@ -10411,25 +13888,441 @@ export interface VocalparamOperations {
     read(params: VocalparamReadParams, options?: CallOptions): Promise<VocalparamReadResult>;
 
     /**
+     * Replace a named writable layer's points over a tick range.
+     *
+     * Requires the `vocalparam.write` capability.
+     */
+    write(params: VocalparamWriteParams, options?: PreconditionCallOptions): Promise<VocalparamWriteResult>;
+}
+
+// --- vocalpitch ------------------------------------------------------------
+
+/** Arguments for `vocalpitch carbon-copy`. */
+export interface VocalpitchCarbonCopyParams {
+    /** First clip-local tick to carbon-copy into, inclusive. Fractional ticks are kept. */
+    begin: number;
+    /** Clip id, as reported by `clip list` (braced form). */
+    clipUuid: string;
+    /** Last clip-local tick to carbon-copy, inclusive — a brush drag covers both its boundary samples, so this span is closed at the far end where `erase`'s is half-open. Must exceed `begin`: a zero-width span is refused, not treated as a no-op. Both ends must lie inside the clip's visible ticks, `end` strictly — it names a tick the copy writes — and a span reaching past the clip is refused rather than clipped. A span wider than 1,000,000 ticks is refused too — the copy bakes one sample per tick, so width is the request's cost. */
+    end: number;
+}
+
+/** Success payload of `vocalpitch carbon-copy`. */
+export interface VocalpitchCarbonCopyResult {
+    /** The clip carbon-copied into. */
+    clipUuid: string;
+    /** The drawn curve's content token *after* the copy — what to carry into the next guarded write without re-reading. */
+    fingerprint: Fingerprint;
+    /** A clip-local tick span that includes **both ends**, `[begin, end]`. What the two gesture verbs (`carbon-copy`, `modulate`) take and report, and only they: the tools mirror a brush drag, and a drag covers its closing sample. Everything else on this surface — `TickSpan` for reads and voicing, `erase`, `set-voicing` — is half-open. */
+    requested: {
+        /** Inclusive. */
+        begin: number;
+        /** Inclusive. */
+        end: number;
+    };
+}
+
+/** Arguments for `vocalpitch erase`. */
+export interface VocalpitchEraseParams {
+    /** First clip-local tick to erase, inclusive. Fractional ticks are kept. */
+    begin: number;
+    /** Clip id, as reported by `clip list` (braced form). */
+    clipUuid: string;
+    /** Clip-local tick to erase up to, exclusive. Must exceed `begin`: a span of zero width removes nothing, and accepting it silently would report an erase that did not happen. */
+    end: number;
+}
+
+/** Success payload of `vocalpitch erase`. */
+export interface VocalpitchEraseResult {
+    /** The clip erased from. */
+    clipUuid: string;
+    /** The drawn curve's content token *after* the erase — what to carry into the next guarded write without re-reading. */
+    fingerprint: Fingerprint;
+    /** A clip-local tick span in **fractional** ticks. `f64` where the sibling `TickRange` is `i32`, because the voicing mask stores its bounds verbatim rather than using them to address a per-tick cell, and the gestures that write it land wherever the pointer was. Rounding a stored bound to an integer on the way out would report an edge the clip does not have, and feeding that back in would move it. The mask reads it **half-open**, `[begin, end)`, and `erase` / `set-voicing` take their spans that way too. */
+    requested: {
+        /** Inclusive. */
+        begin: number;
+        /** Exclusive. */
+        end: number;
+    };
+}
+
+/** Arguments for `vocalpitch modulate`. */
+export interface VocalpitchModulateParams {
+    /** The factor applied to the drawn curve's excursions around the note's own pitch: `0` flattens toward a straight line, `1` is identity, and above `1` exaggerates. The tool's own bound is `[0, 4]` — refused outside it rather than clamped, so a caller that asked for 8 gets an error rather than an edit it did not ask for. **Applied to the values, not remembered as a factor.** Nothing is stored that could be re-evaluated, so calls compound: `0` followed by `1` leaves the span flat, because the first call already erased the excursions and the second scales a flat curve by one. Undo is the way back, not a second call. */
+    amount: number;
+    /** First clip-local tick to modulate, inclusive. Fractional ticks are kept. */
+    begin: number;
+    /** Clip id, as reported by `clip list` (braced form). */
+    clipUuid: string;
+    /** Last clip-local tick to modulate, inclusive, for the reason `carbon-copy`'s is: the tool's range covers both boundary samples. Must exceed `begin`: a zero-width span is refused, not treated as a no-op. Both ends must lie inside the clip's visible ticks, `end` strictly — it names a tick the scale writes — and a span reaching past the clip is refused rather than clipped. A span wider than 1,000,000 ticks is refused too — its carbon copy bakes one sample per tick, so width is the request's cost. */
+    end: number;
+}
+
+/** Success payload of `vocalpitch modulate`. */
+export interface VocalpitchModulateResult {
+    /** The factor applied. */
+    amount: number;
+    /** The clip modulated. */
+    clipUuid: string;
+    /** The drawn curve's content token *after* the write — what to carry into the next guarded write without re-reading. */
+    fingerprint: Fingerprint;
+    /** A clip-local tick span that includes **both ends**, `[begin, end]`. What the two gesture verbs (`carbon-copy`, `modulate`) take and report, and only they: the tools mirror a brush drag, and a drag covers its closing sample. Everything else on this surface — `TickSpan` for reads and voicing, `erase`, `set-voicing` — is half-open. */
+    requested: {
+        /** Inclusive. */
+        begin: number;
+        /** Inclusive. */
+        end: number;
+    };
+}
+
+/** Arguments for `vocalpitch read`. */
+export interface VocalpitchReadParams {
+    /** Clip id, as reported by `clip list` (braced form). */
+    clipUuid: string;
+    /** Wire encoding of a dense point payload. `json` is the default: points travel as a plain array of numbers with `null` at a gap, which costs nothing to read with `jq` and keeps a curve inspectable without tooling. `base64` travels as the self-describing little-endian envelope (see `PointsEnvelope`), a gap a NaN bit pattern — bit-exact and compact, which is what a long curve wants. The encoding applies to `dense` payloads only: a points-shaped payload always travels as `[[tick, value], …]` JSON anchors whatever this argument says — its ticks and shape are self-describing, so there is nothing to encode. Declared here because more than one group carries a curve read: the `vocalparam` layer surface and the `vocalpitch` level surface both take it (`vocalparam read` / `write`, `vocalpitch read`). */
+    encoding?: 'json' | 'base64';
+    /** One of the four levels of the pitch pipeline, in derivation order. These are not layers of a parameter: pitch has two sources (`ai`, `user`) and two merges (`combined`, `final`), and a level is what a caller asks to read rather than a layer a write picks. `user` is the only store, so a write takes no level and this roster never appears on one. */
+    level: 'ai' | 'user' | 'combined' | 'final';
+    /** First clip-local tick to read. Defaults to the clip's visible start. Bounds a dense level's grid and `user`'s anchors alike. */
+    rangeBegin?: number;
+    /** Clip-local tick to read up to, exclusive. Defaults to the clip's visible end. */
+    rangeEnd?: number;
+}
+
+/** Success payload of `vocalpitch read`. */
+export interface VocalpitchReadResult {
+    /** The clip read from. */
+    clipUuid: string;
+    /** Elements per dense level: one per clip-local tick, so the last covers tick `posBegin + count - 1`. Absent on `user`. */
+    count?: number;
+    /** Content token for the drawn curve (ADR 0088 §5). Carry it into `vocalpitch write`'s or `vocalpitch erase`'s reserved `fingerprint` argument to fail STALE_WRITE rather than overwrite an edit that landed in between. */
+    fingerprint: Fingerprint;
+    /** One of the four levels of the pitch pipeline, in derivation order. These are not layers of a parameter: pitch has two sources (`ai`, `user`) and two merges (`combined`, `final`), and a level is what a caller asks to read rather than a layer a write picks. `user` is the only store, so a write takes no level and this roster never appears on one. */
+    level: 'ai' | 'user' | 'combined' | 'final';
+    /** The level's values. For `user`: `[[tick, value], …]` anchors, with `[tick, null]` a gap marker that ends the segment before it, so disjoint drawn stretches round-trip without the gap being interpolated over. For `ai`, `combined` and `final`: one value per clip-local tick from `posBegin` — a plain array under `encoding: json` (`null` at a gap), a `PointsEnvelope` under `base64` (a NaN bit pattern at a gap). A gap is "no value here": on `ai` an unsynthesized stretch, on `combined` a tick neither the echo nor the drawn curve covers, on `final` one with no curve to encode. It is never 0 — 0 is a legal MIDI pitch and, on `final`, the unvoiced encoding, which the `voicing` block is what distinguishes. No IDL type spans these shapes, so this field is declared `json` — see `PointsEnvelope`'s doc comment. */
+    points: unknown;
+    /** Clip-local tick of element 0 of a dense level's `points`. Absent on `user`, whose anchors carry their own ticks. */
+    posBegin?: number;
+    /** The voicing that rides every level's reply, holding what voicing means at that level. Voicing is part of the pitch data, not a neighbour of it: the mask shares the pitch curve's life (ADR 0153 §6), so a level read reports it rather than making a caller ask a second question. */
+    voicing: {
+        /** The explicit overrides stored on the project, clipped to the read window, ascending and non-overlapping. Present on `level: user` only, the level whose support carries them. Empty means nothing is pinned here, not that the singer is silent here. */
+        spans?: {
+            /** Inclusive. */
+            begin: number;
+            /** Exclusive. */
+            end: number;
+            /** What a *stored* span's mode can be: `VoicingMode` minus `auto`. A narrower roster than the one a `set-voicing` write accepts, for the same reason a stored span cannot carry `auto`: a type that admits a value the host never produces lies about the operation, and here it would push an impossible branch onto every consumer. It is also the roster `WriteParams.voicing` takes, because the pencil's modifier keys force one of two states rather than erasing. */
+            mode: 'voiced' | 'unvoiced';
+        }[];
+        /** The ticks the drawn curve covers — where a voicing write may land, as half-open spans. Present on `level: user` only: the other three levels report no store of their own, and their values are already derived. */
+        support?: {
+            /** Inclusive. */
+            begin: number;
+            /** Exclusive. */
+            end: number;
+        }[];
+        /** The clip-local tick ranges the singer produces no voiced sound in, derived voicing and stored overrides merged. Present on every level. On `level: final` the values inside these ranges carry 0, which is also a legal MIDI pitch — this block is what makes that consumable. */
+        unvoiced: {
+            begin: number;
+            end: number;
+        }[];
+    };
+}
+
+/** Arguments for `vocalpitch remove-vibrato`. */
+export interface VocalpitchRemoveVibratoParams {
+    /** UUIDs of the Sing notes to take the vibrato off, from `clip note-content`. All must be in the same clip. */
+    noteUuids: string[];
+}
+
+/** Success payload of `vocalpitch remove-vibrato`. */
+export interface VocalpitchRemoveVibratoResult {
+    /** UUID of the clip holding the notes, with braces. */
+    clipUuid: string;
+    /** How many notes changed. 0 means the call left the project untouched and pushed no undo entry. */
+    removedCount: number;
+    /** The notes that actually lost a vibrato. */
+    removedNoteUuids: string[];
+    skippedCount: number;
+    /** The notes that stored no vibrato and were left alone. */
+    skippedNoteUuids: string[];
+}
+
+/** Arguments for `vocalpitch set-vibrato`. */
+export interface VocalpitchSetVibratoParams {
+    /** Semitones **peak to peak**, `0` .. `4` — half of it is the sine's amplitude. Held to the band by the rule. */
+    amplitude?: number;
+    /** The peak's multiplier on `amplitude`, `0` .. `1`. */
+    attackLevel?: number;
+    /** Where the envelope reaches its peak, as a fraction of the span from its start, `0` .. `1`. A value that would land right of the release point (`1 - releaseRatio`) is pulled back to it rather than stored crossing it. */
+    attackRatio?: number;
+    /** Hz, `3` .. `10`. Held to the band by the rule. */
+    frequency?: number;
+    /** UUIDs of the Sing notes to write, from `clip note-content`. All must be in the same clip, and every one is resolved before anything is written, so a bad name halfway down the list leaves the notes before it alone. */
+    noteUuids: string[];
+    /** Half-cycles, negated, `-1` .. `1`. Held to the band by the rule. */
+    phase?: number;
+    /** The level the envelope falls to, as a multiplier on `amplitude`, `0` .. `1`. */
+    releaseLevel?: number;
+    /** Where the envelope begins falling, as a fraction measured back from the end, `0` .. `1`. */
+    releaseRatio?: number;
+    /** Ticks after the note's start where the vibrato begins. Refused nowhere here: the rule holds it at or above `0` and collapses the vibrato when it reaches the derived end, which `vocalpitch vibrato` reports. */
+    startPos?: number;
+}
+
+/** Success payload of `vocalpitch set-vibrato`. */
+export interface VocalpitchSetVibratoResult {
+    /** UUID of the clip holding the notes, with braces. */
+    clipUuid: string;
+    /** How many notes were named. */
+    count: number;
+    /** Content token for this clip's vibratos (ADR 0088 §5). On a read, carry it into `vocalpitch set-vibrato`'s or `vocalpitch remove-vibrato`'s reserved `fingerprint` argument to fail STALE_WRITE rather than overwrite an edit that landed in between. On a write, it is the token *after* the write, so a caller chaining guarded writes does not have to re-read between them. */
+    fingerprint: Fingerprint;
+    /** One row per note named, in the order given. */
+    notes: {
+        /** Semitones **peak to peak**, `0` .. `4`: the sine the engine applies uses half of it. Read it as the width of the swing, not its amplitude. */
+        amplitude?: number;
+        /** The peak's multiplier on `amplitude`, `0` .. `1`. */
+        attackLevel?: number;
+        /** Where the envelope reaches its peak, as a fraction of the span from its start. `0` .. `1`, and never right of the release point `1 - releaseRatio`. */
+        attackRatio?: number;
+        /** Hz, `3` .. `10`. */
+        frequency?: number;
+        /** Whether the note stores a vibrato at all. Distinct from the eight fields being present, deliberately: a proposal the validity rule collapsed is not stored, and a caller must be able to tell "no vibrato here" from "eight numbers here" without inspecting each field. */
+        hasVibrato: boolean;
+        /** Stable note UUID, with braces — what `vocalpitch set-vibrato` and `vocalpitch remove-vibrato` address. */
+        noteUuid: string;
+        /** Half-cycles, negated, `-1` .. `1`. */
+        phase?: number;
+        /** Note start in clip-local ticks, the frame `clip note-content` reports. `startPos` and `vibratoEnd` below are measured from it. */
+        pos: number;
+        /** The level the envelope falls to, as a multiplier on `amplitude`, `0` .. `1`. */
+        releaseLevel?: number;
+        /** Where the envelope begins falling, as a fraction measured back from the end — the point is `1 - releaseRatio`. `0` .. `1`, and never so large that its point falls left of `attackRatio`. */
+        releaseRatio?: number;
+        /** Ticks after the note's start where the vibrato begins: `0` .. below the derived end. A write that lands at or past the end does not store this — it collapses the vibrato, the verdict the drag-end path reaches. */
+        startPos?: number;
+        /** The derived end of the vibrato's span, as ticks after the note's start — the same frame as `startPos`, so the two compare directly and the span a write fills is `[pos + startPos, pos + vibratoEnd)`. **Not stored**: it is the note group's effective tail-consonant boundary, held inside the note's own span, so it moves when the note moves and when the phoneme layout resolves differently — including when a render lands. Present on every row, whether or not a vibrato is stored, because the question it answers is "what would a write be bounded by". */
+        vibratoEnd: number;
+    }[];
+}
+
+/** Arguments for `vocalpitch set-voicing`. */
+export interface VocalpitchSetVoicingParams {
+    /** First clip-local tick to write, inclusive. Fractional ticks are kept. */
+    begin: number;
+    /** Clip id, as reported by `clip list` (braced form). */
+    clipUuid: string;
+    /** Clip-local tick to write up to, exclusive. Must exceed `begin`: a span of zero width pins nothing, and accepting it silently would report a write that did not happen. */
+    end: number;
+    /** The three states a voicing override can be in (ADR 0153 §6). `auto` is the **absence** of an override rather than a third stored value: the singer's derived voicing stands there, and writing `auto` erases whatever was pinned instead of pinning something else. So `vocalpitch voicing` never reports an `auto` span — a tick no span covers is `auto` — and the two spellings of "nothing here" cannot disagree. */
+    mode: 'auto' | 'voiced' | 'unvoiced';
+}
+
+/** Success payload of `vocalpitch set-voicing`. */
+export interface VocalpitchSetVoicingResult {
+    /** The clip written to. */
+    clipUuid: string;
+    /** The clip's voicing token *after* the write — what to carry into the next guarded write without re-reading. */
+    fingerprint: Fingerprint;
+    /** The three states a voicing override can be in (ADR 0153 §6). `auto` is the **absence** of an override rather than a third stored value: the singer's derived voicing stands there, and writing `auto` erases whatever was pinned instead of pinning something else. So `vocalpitch voicing` never reports an `auto` span — a tick no span covers is `auto` — and the two spellings of "nothing here" cannot disagree. */
+    mode: 'auto' | 'voiced' | 'unvoiced';
+    /** A clip-local tick span in **fractional** ticks. `f64` where the sibling `TickRange` is `i32`, because the voicing mask stores its bounds verbatim rather than using them to address a per-tick cell, and the gestures that write it land wherever the pointer was. Rounding a stored bound to an integer on the way out would report an edge the clip does not have, and feeding that back in would move it. The mask reads it **half-open**, `[begin, end)`, and `erase` / `set-voicing` take their spans that way too. */
+    requested: {
+        /** Inclusive. */
+        begin: number;
+        /** Exclusive. */
+        end: number;
+    };
+    /** What stands over `requested` **after** the write — the whole answer to "what landed". A write is clipped to the pitch curve under it, so a span straddling the edge of a drawn region lands only over the drawn part, and this reports which part that was. Empty after an `auto` write, which pins nothing by definition. */
+    spans: {
+        /** Inclusive. */
+        begin: number;
+        /** Exclusive. */
+        end: number;
+        /** What a *stored* span's mode can be: `VoicingMode` minus `auto`. A narrower roster than the one a `set-voicing` write accepts, for the same reason a stored span cannot carry `auto`: a type that admits a value the host never produces lies about the operation, and here it would push an impossible branch onto every consumer. It is also the roster `WriteParams.voicing` takes, because the pencil's modifier keys force one of two states rather than erasing. */
+        mode: 'voiced' | 'unvoiced';
+    }[];
+}
+
+/** Arguments for `vocalpitch vibrato`. */
+export interface VocalpitchVibratoParams {
+    /** UUIDs of the Sing notes to report, from `clip note-content`. All must be in the same clip, and rows come back in the order given. A note storing no vibrato is reported rather than skipped: its row is where the derived end and the fields a write would start from can be read. */
+    noteUuids: string[];
+}
+
+/** Success payload of `vocalpitch vibrato`. */
+export interface VocalpitchVibratoResult {
+    /** UUID of the clip holding the notes, with braces. */
+    clipUuid: string;
+    /** How many notes were named. */
+    count: number;
+    /** Content token for this clip's vibratos (ADR 0088 §5). On a read, carry it into `vocalpitch set-vibrato`'s or `vocalpitch remove-vibrato`'s reserved `fingerprint` argument to fail STALE_WRITE rather than overwrite an edit that landed in between. On a write, it is the token *after* the write, so a caller chaining guarded writes does not have to re-read between them. */
+    fingerprint: Fingerprint;
+    /** One row per note named, in the order given. */
+    notes: {
+        /** Semitones **peak to peak**, `0` .. `4`: the sine the engine applies uses half of it. Read it as the width of the swing, not its amplitude. */
+        amplitude?: number;
+        /** The peak's multiplier on `amplitude`, `0` .. `1`. */
+        attackLevel?: number;
+        /** Where the envelope reaches its peak, as a fraction of the span from its start. `0` .. `1`, and never right of the release point `1 - releaseRatio`. */
+        attackRatio?: number;
+        /** Hz, `3` .. `10`. */
+        frequency?: number;
+        /** Whether the note stores a vibrato at all. Distinct from the eight fields being present, deliberately: a proposal the validity rule collapsed is not stored, and a caller must be able to tell "no vibrato here" from "eight numbers here" without inspecting each field. */
+        hasVibrato: boolean;
+        /** Stable note UUID, with braces — what `vocalpitch set-vibrato` and `vocalpitch remove-vibrato` address. */
+        noteUuid: string;
+        /** Half-cycles, negated, `-1` .. `1`. */
+        phase?: number;
+        /** Note start in clip-local ticks, the frame `clip note-content` reports. `startPos` and `vibratoEnd` below are measured from it. */
+        pos: number;
+        /** The level the envelope falls to, as a multiplier on `amplitude`, `0` .. `1`. */
+        releaseLevel?: number;
+        /** Where the envelope begins falling, as a fraction measured back from the end — the point is `1 - releaseRatio`. `0` .. `1`, and never so large that its point falls left of `attackRatio`. */
+        releaseRatio?: number;
+        /** Ticks after the note's start where the vibrato begins: `0` .. below the derived end. A write that lands at or past the end does not store this — it collapses the vibrato, the verdict the drag-end path reaches. */
+        startPos?: number;
+        /** The derived end of the vibrato's span, as ticks after the note's start — the same frame as `startPos`, so the two compare directly and the span a write fills is `[pos + startPos, pos + vibratoEnd)`. **Not stored**: it is the note group's effective tail-consonant boundary, held inside the note's own span, so it moves when the note moves and when the phoneme layout resolves differently — including when a render lands. Present on every row, whether or not a vibrato is stored, because the question it answers is "what would a write be bounded by". */
+        vibratoEnd: number;
+    }[];
+}
+
+/** Arguments for `vocalpitch voicing`. */
+export interface VocalpitchVoicingParams {
+    /** Clip id, as reported by `clip list` (braced form). */
+    clipUuid: string;
+    /** First clip-local tick to report. Defaults to the clip's visible start. */
+    rangeBegin?: number;
+    /** Clip-local tick to report up to, exclusive. Defaults to the clip's visible end. */
+    rangeEnd?: number;
+}
+
+/** Success payload of `vocalpitch voicing`. */
+export interface VocalpitchVoicingResult {
+    /** The clip read from. */
+    clipUuid: string;
+    /** Content token for this clip's voicing mask (ADR 0088 §5). Carry it into `vocalpitch set-voicing`'s reserved `fingerprint` argument to fail STALE_WRITE rather than overwrite an edit that landed in between. */
+    fingerprint: Fingerprint;
+    /** First clip-local tick reported. */
+    rangeBegin: number;
+    /** Clip-local tick reported up to, exclusive. */
+    rangeEnd: number;
+    /** What is **stored**: the explicit overrides, clipped to the window, ascending and non-overlapping. Empty means nothing is pinned here, not that the singer is silent here. */
+    spans: {
+        /** Inclusive. */
+        begin: number;
+        /** Exclusive. */
+        end: number;
+        /** What a *stored* span's mode can be: `VoicingMode` minus `auto`. A narrower roster than the one a `set-voicing` write accepts, for the same reason a stored span cannot carry `auto`: a type that admits a value the host never produces lies about the operation, and here it would push an impossible branch onto every consumer. It is also the roster `WriteParams.voicing` takes, because the pencil's modifier keys force one of two states rather than erasing. */
+        mode: 'voiced' | 'unvoiced';
+    }[];
+    /** What a write would be **allowed** to pin: the clip-local ticks the pitch curve has support over, as half-open spans. `vocalpitch set-voicing` refuses a span this does not reach, so this is where to look after a refusal rather than guessing. */
+    support: {
+        /** Inclusive. */
+        begin: number;
+        /** Exclusive. */
+        end: number;
+    }[];
+    /** What **results**: the clip-local tick ranges the singer produces no voiced sound in, derived voicing and stored overrides merged. The same field, computed the same way, as every level read's `voicing.unvoiced` — one spelling, so a consumer never has to reconcile two. */
+    unvoiced: {
+        begin: number;
+        end: number;
+    }[];
+}
+
+/** Arguments for `vocalpitch write`. */
+export interface VocalpitchWriteParams {
+    /** Clip id, as reported by `clip list` (braced form). */
+    clipUuid: string;
+    /** The replacement anchors: `[[tick, value], …]`, strictly ascending by tick, values in absolute semitones on MIDI numbering (`valueRange` `0`-`127`), a `[tick, null]` entry a gap marker. The write replaces the span from its first to its last anchor. The anchors land exactly — the stored curve's monotonic Hermite interpolation passes through its control points, and a read returns the stored points rather than resampled ones — so N points written are N points read back, ticks and values identical, however dense. Nothing is thinned on the way in: a per-tick payload is not a lossy payload. The cost is that a very dense curve is one the Pitch Anchor tool cannot aim inside (ADR 0153 §7); that is the caller's choice and it is visible on read-back. A gap-only payload is the erase form: the span it names holds nothing afterwards. Per-segment voicing is two writes, or `vocalpitch set-voicing` afterwards. There is one write shape, and this is it: a dense array (one value per tick) and the base64 envelope are both refused, because a point sequence carries its own ticks and a dense-looking curve is just a point sequence with more points in it. */
+    points: unknown;
+    /** What a *stored* span's mode can be: `VoicingMode` minus `auto`. A narrower roster than the one a `set-voicing` write accepts, for the same reason a stored span cannot carry `auto`: a type that admits a value the host never produces lies about the operation, and here it would push an impossible branch onto every consumer. It is also the roster `WriteParams.voicing` takes, because the pencil's modifier keys force one of two states rather than erasing. */
+    voicing?: 'voiced' | 'unvoiced';
+}
+
+/** Success payload of `vocalpitch write`. */
+export interface VocalpitchWriteResult {
+    /** The clip written to. */
+    clipUuid: string;
+    /** Anchors written, gap markers included. */
+    count: number;
+    /** The drawn curve's content token *after* the write — what to carry into the next guarded write without re-reading. */
+    fingerprint: Fingerprint;
+}
+
+/** The `vocalpitch` operations, mirroring the canonical operation tree 1:1. */
+export interface VocalpitchOperations {
+    /**
+     * Carbon-copy the AI Pitch over a clip-local tick span into the drawn curve — the Fixed Brush's write, and only that.
+     *
+     * Requires the `vocalparam.write` capability.
+     */
+    carbonCopy(params: VocalpitchCarbonCopyParams, options?: PreconditionCallOptions): Promise<VocalpitchCarbonCopyResult>;
+
+    /**
+     * Erase the drawn pitch over a clip-local tick span.
+     *
+     * Requires the `vocalparam.write` capability.
+     */
+    erase(params: VocalpitchEraseParams, options?: PreconditionCallOptions): Promise<VocalpitchEraseResult>;
+
+    /**
+     * Carbon-copy the span, then scale the drawn curve's excursions over it — the Modulation tool's gesture.
+     *
+     * Requires the `vocalparam.write` capability.
+     */
+    modulate(params: VocalpitchModulateParams, options?: PreconditionCallOptions): Promise<VocalpitchModulateResult>;
+
+    /**
+     * Read one level of a clip's pitch pipeline, with the voicing that belongs to it.
+     *
+     * Requires the `vocalparam.read` capability.
+     */
+    read(params: VocalpitchReadParams, options?: CallOptions): Promise<VocalpitchReadResult>;
+
+    /**
+     * Take the vibrato off notes, addressed by note id. Idempotent.
+     *
+     * Requires the `vocalparam.write` capability.
+     */
+    removeVibrato(params: VocalpitchRemoveVibratoParams, options?: PreconditionCallOptions): Promise<VocalpitchRemoveVibratoResult>;
+
+    /**
+     * Create or adjust a note's vibrato, addressed by note id.
+     *
+     * Requires the `vocalparam.write` capability.
+     */
+    setVibrato(params: VocalpitchSetVibratoParams, options?: PreconditionCallOptions): Promise<VocalpitchSetVibratoResult>;
+
+    /**
      * Pin a voicing mode over a clip-local tick span, or erase what is pinned.
      *
      * Requires the `vocalparam.write` capability.
      */
-    setVoicing(params: VocalparamSetVoicingParams, options?: PreconditionCallOptions): Promise<VocalparamSetVoicingResult>;
+    setVoicing(params: VocalpitchSetVoicingParams, options?: PreconditionCallOptions): Promise<VocalpitchSetVoicingResult>;
+
+    /**
+     * Report the vibrato on each named note, with the derived end its `startPos` is bounded by.
+     *
+     * Requires the `vocalparam.read` capability.
+     */
+    vibrato(params: VocalpitchVibratoParams, options?: CallOptions): Promise<VocalpitchVibratoResult>;
 
     /**
      * Report a clip's stored voicing overrides, where they may be written, and the unvoiced ranges that result.
      *
      * Requires the `vocalparam.read` capability.
      */
-    voicing(params: VocalparamVoicingParams, options?: CallOptions): Promise<VocalparamVoicingResult>;
+    voicing(params: VocalpitchVoicingParams, options?: CallOptions): Promise<VocalpitchVoicingResult>;
 
     /**
-     * Replace a named writable layer's points over a tick range.
+     * Replace the drawn pitch over the span its payload's anchors name.
      *
      * Requires the `vocalparam.write` capability.
      */
-    write(params: VocalparamWriteParams, options?: PreconditionCallOptions): Promise<VocalparamWriteResult>;
+    write(params: VocalpitchWriteParams, options?: PreconditionCallOptions): Promise<VocalpitchWriteResult>;
 }
 
 // --- voice -----------------------------------------------------------------
@@ -10503,7 +14396,7 @@ export interface VoiceCommunityResult {
 
 /** Arguments for `voice seeds`. */
 export interface VoiceSeedsParams {
-    /** Include seeds from community voices you have collected. The app's "+" popup leaves these out, but that is a listing choice rather than a capability rule: starting from a community voice and blending onto it reaches the same state, so the surface allows them and says so. */
+    /** Include seeds from community voices you have collected. The app's Voice seeds list leaves these out, and `blend add` refuses them as the list does, so they are listed for reading only. Without this flag the listing is exactly the seeds a blend can take. */
     community?: boolean;
     /** Filter by name substring, case-insensitive. */
     keyword?: string;
@@ -10588,7 +14481,9 @@ export interface VoiceOperations {
 
 /** Every published operation, grouped by domain. A connection's client implements this; the runtime builds it from `PUBLIC_SURFACE`. */
 export interface PublicBindings {
+    readonly app: AppOperations;
     readonly audioPlugin: AudioPluginOperations;
+    readonly automation: AutomationOperations;
     readonly blend: BlendOperations;
     readonly breath: BreathOperations;
     readonly canvas: CanvasOperations;
@@ -10606,6 +14501,7 @@ export interface PublicBindings {
     readonly history: HistoryOperations;
     readonly import: ImportOperations;
     readonly instrument: InstrumentOperations;
+    readonly instrumentparam: InstrumentparamOperations;
     readonly job: JobOperations;
     readonly lyric: LyricOperations;
     readonly midiparam: MidiparamOperations;
@@ -10621,11 +14517,13 @@ export interface PublicBindings {
     readonly transport: TransportOperations;
     readonly ui: UiOperations;
     readonly vocalparam: VocalparamOperations;
+    readonly vocalpitch: VocalpitchOperations;
     readonly voice: VoiceOperations;
 }
 
 /** Every operation in this artifact, sorted by path. */
 export const OPERATIONS = [
+    { path: 'app awaiting-user', wire: 'app.awaitingUser', domain: 'app', method: 'awaitingUser', capability: 'app.state', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: false },
     { path: 'audio-plugin apply-preset', wire: 'audioPlugin.applyPreset', domain: 'audio-plugin', method: 'applyPreset', capability: 'audioplugin.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
     { path: 'audio-plugin editor capture', wire: 'audioPlugin.editor.capture', domain: 'audio-plugin', method: 'editorCapture', capability: 'audioplugin.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'audio-plugin editor click', wire: 'audioPlugin.editor.click', domain: 'audio-plugin', method: 'editorClick', capability: 'audioplugin.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
@@ -10654,7 +14552,22 @@ export const OPERATIONS = [
     { path: 'audio-plugin set', wire: 'audioPlugin.set', domain: 'audio-plugin', method: 'set', capability: 'audioplugin.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'audio-plugin set-param', wire: 'audioPlugin.setParam', domain: 'audio-plugin', method: 'setParam', capability: 'audioplugin.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
     { path: 'audio-plugin set-state', wire: 'audioPlugin.setState', domain: 'audio-plugin', method: 'setState', capability: 'audioplugin.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'audio-plugin sidechain set', wire: 'audioPlugin.sidechain.set', domain: 'audio-plugin', method: 'sidechainSet', capability: 'audioplugin.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'audio-plugin sidechain sources', wire: 'audioPlugin.sidechain.sources', domain: 'audio-plugin', method: 'sidechainSources', capability: 'audioplugin.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'audio-plugin slots', wire: 'audioPlugin.slots', domain: 'audio-plugin', method: 'slots', capability: 'audioplugin.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'automation batch', wire: 'automation.batch', domain: 'automation', method: 'batch', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'automation clear', wire: 'automation.clear', domain: 'automation', method: 'clear', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'automation copy', wire: 'automation.copy', domain: 'automation', method: 'copy', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'automation list', wire: 'automation.list', domain: 'automation', method: 'list', capability: 'automation.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'automation offset', wire: 'automation.offset', domain: 'automation', method: 'offset', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'automation ramp', wire: 'automation.ramp', domain: 'automation', method: 'ramp', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'automation re-enable', wire: 'automation.reEnable', domain: 'automation', method: 'reEnable', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'automation read', wire: 'automation.read', domain: 'automation', method: 'read', capability: 'automation.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'automation remove-point', wire: 'automation.removePoint', domain: 'automation', method: 'removePoint', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'automation set-point', wire: 'automation.setPoint', domain: 'automation', method: 'setPoint', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'automation targets', wire: 'automation.targets', domain: 'automation', method: 'targets', capability: 'automation.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'automation value', wire: 'automation.value', domain: 'automation', method: 'value', capability: 'automation.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'automation write', wire: 'automation.write', domain: 'automation', method: 'write', capability: 'automation.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
     { path: 'blend add', wire: 'blend.add', domain: 'blend', method: 'add', capability: 'voice.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'blend create', wire: 'blend.create', domain: 'blend', method: 'create', capability: 'voice.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'blend delete', wire: 'blend.delete', domain: 'blend', method: 'delete', capability: 'voice.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
@@ -10693,16 +14606,31 @@ export const OPERATIONS = [
     { path: 'clip list', wire: 'clip.list', domain: 'clip', method: 'list', capability: 'clip.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip lyrics', wire: 'clip.lyrics', domain: 'clip', method: 'lyrics', capability: 'clip.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip move', wire: 'clip.move', domain: 'clip', method: 'move', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip normalize', wire: 'clip.normalize', domain: 'clip', method: 'normalize', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip note-content', wire: 'clip.noteContent', domain: 'clip', method: 'noteContent', capability: 'clip.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip reattach-audio', wire: 'clip.reattachAudio', domain: 'clip', method: 'reattachAudio', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip replace-content', wire: 'clip.replaceContent', domain: 'clip', method: 'replaceContent', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
     { path: 'clip resize', wire: 'clip.resize', domain: 'clip', method: 'resize', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip set', wire: 'clip.set', domain: 'clip', method: 'set', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip set-analyzed-bpm', wire: 'clip.setAnalyzedBpm', domain: 'clip', method: 'setAnalyzedBpm', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip set-enabled', wire: 'clip.setEnabled', domain: 'clip', method: 'setEnabled', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip set-fades', wire: 'clip.setFades', domain: 'clip', method: 'setFades', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip set-formant', wire: 'clip.setFormant', domain: 'clip', method: 'setFormant', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip set-gain', wire: 'clip.setGain', domain: 'clip', method: 'setGain', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip set-muted', wire: 'clip.setMuted', domain: 'clip', method: 'setMuted', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip set-pitch', wire: 'clip.setPitch', domain: 'clip', method: 'setPitch', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip set-reversed', wire: 'clip.setReversed', domain: 'clip', method: 'setReversed', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'clip split', wire: 'clip.split', domain: 'clip', method: 'split', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip stretch', wire: 'clip.stretch', domain: 'clip', method: 'stretch', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip sync-to-project', wire: 'clip.syncToProject', domain: 'clip', method: 'syncToProject', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip warp add-marker', wire: 'clip.warp.addMarker', domain: 'clip', method: 'warpAddMarker', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip warp delete-marker', wire: 'clip.warp.deleteMarker', domain: 'clip', method: 'warpDeleteMarker', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip warp get', wire: 'clip.warp.get', domain: 'clip', method: 'warpGet', capability: 'clip.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip warp move-marker', wire: 'clip.warp.moveMarker', domain: 'clip', method: 'warpMoveMarker', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip warp reset-markers', wire: 'clip.warp.resetMarkers', domain: 'clip', method: 'warpResetMarkers', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip warp set', wire: 'clip.warp.set', domain: 'clip', method: 'warpSet', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip warp set-clip-start', wire: 'clip.warp.setClipStart', domain: 'clip', method: 'warpSetClipStart', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'clip warp write', wire: 'clip.warp.write', domain: 'clip', method: 'warpWrite', capability: 'clip.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
     { path: 'convert editor-to-global', wire: 'convert.editorToGlobal', domain: 'convert', method: 'editorToGlobal', capability: 'convert.editor-to-global', ungated: true, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'convert global-to-editor', wire: 'convert.globalToEditor', domain: 'convert', method: 'globalToEditor', capability: 'convert.global-to-editor', ungated: true, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'convert measure-to-tick', wire: 'convert.measureToTick', domain: 'convert', method: 'measureToTick', capability: 'convert.measure-to-tick', ungated: true, mutating: false, fingerprintPrecondition: false, takesParams: true },
@@ -10713,7 +14641,7 @@ export const OPERATIONS = [
     { path: 'device list', wire: 'device.list', domain: 'device', method: 'list', capability: 'device.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: false },
     { path: 'device set-audio', wire: 'device.setAudio', domain: 'device', method: 'setAudio', capability: 'device.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'editor current-clip', wire: 'editor.currentClip', domain: 'editor', method: 'currentClip', capability: 'editor.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: false },
-    { path: 'editor open', wire: 'editor.open', domain: 'editor', method: 'open', capability: 'editor.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: false },
+    { path: 'editor open', wire: 'editor.open', domain: 'editor', method: 'open', capability: 'editor.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'editor status', wire: 'editor.status', domain: 'editor', method: 'status', capability: 'editor.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: false },
     { path: 'editor tick-range', wire: 'editor.tickRange', domain: 'editor', method: 'tickRange', capability: 'editor.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: false },
     { path: 'ensemble add', wire: 'ensemble.add', domain: 'ensemble', method: 'add', capability: 'soundsource.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
@@ -10723,12 +14651,12 @@ export const OPERATIONS = [
     { path: 'ensemble remove', wire: 'ensemble.remove', domain: 'ensemble', method: 'remove', capability: 'soundsource.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'ensemble reorder', wire: 'ensemble.reorder', domain: 'ensemble', method: 'reorder', capability: 'soundsource.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'ensemble set', wire: 'ensemble.set', domain: 'ensemble', method: 'set', capability: 'soundsource.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
-    { path: 'export audio', wire: 'export.audio', domain: 'export', method: 'audio', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'export audio', wire: 'export.audio', domain: 'export', method: 'audio', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'membership' },
     { path: 'export lrc', wire: 'export.lrc', domain: 'export', method: 'lrc', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
-    { path: 'export midi', wire: 'export.midi', domain: 'export', method: 'midi', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'export midi', wire: 'export.midi', domain: 'export', method: 'midi', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'membership' },
     { path: 'export song-template', wire: 'export.songTemplate', domain: 'export', method: 'songTemplate', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'membership' },
     { path: 'export timeline', wire: 'export.timeline', domain: 'export', method: 'timeline', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
-    { path: 'export video', wire: 'export.video', domain: 'export', method: 'video', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'export video', wire: 'export.video', domain: 'export', method: 'video', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'membership' },
     { path: 'export vocal-sample', wire: 'export.vocalSample', domain: 'export', method: 'vocalSample', capability: 'export.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'membership' },
     { path: 'fx add', wire: 'fx.add', domain: 'fx', method: 'add', capability: 'audioplugin.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'fx apply-chain', wire: 'fx.applyChain', domain: 'fx', method: 'applyChain', capability: 'audioplugin.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
@@ -10745,13 +14673,26 @@ export const OPERATIONS = [
     { path: 'fx set-room', wire: 'fx.setRoom', domain: 'fx', method: 'setRoom', capability: 'audioplugin.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'generative add-a-layer', wire: 'generative.addALayer', domain: 'generative', method: 'addALayer', capability: 'generative.add-a-layer', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'credits(add-a-layer)' },
     { path: 'generative inspire-me', wire: 'generative.inspireMe', domain: 'generative', method: 'inspireMe', capability: 'generative.inspire-me', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'credits(song-generator)' },
+    { path: 'generative inspire-me history delete', wire: 'generative.inspireMe.history.delete', domain: 'generative', method: 'inspireMeHistoryDelete', capability: 'generative-history.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'generative inspire-me history get', wire: 'generative.inspireMe.history.get', domain: 'generative', method: 'inspireMeHistoryGet', capability: 'generative-history.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'generative inspire-me history list', wire: 'generative.inspireMe.history.list', domain: 'generative', method: 'inspireMeHistoryList', capability: 'generative-history.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'generative music-enhancer', wire: 'generative.musicEnhancer', domain: 'generative', method: 'musicEnhancer', capability: 'generative.music-enhancer', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'credits(music-enhancer)' },
     { path: 'generative music-enhancer history get', wire: 'generative.musicEnhancer.history.get', domain: 'generative', method: 'musicEnhancerHistoryGet', capability: 'generative-history.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'generative music-enhancer history list', wire: 'generative.musicEnhancer.history.list', domain: 'generative', method: 'musicEnhancerHistoryList', capability: 'generative-history.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative music-enhancer results delete', wire: 'generative.musicEnhancer.results.delete', domain: 'generative', method: 'musicEnhancerResultsDelete', capability: 'generative-history.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative music-enhancer results list', wire: 'generative.musicEnhancer.results.list', domain: 'generative', method: 'musicEnhancerResultsList', capability: 'generative-history.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative music-enhancer results rename', wire: 'generative.musicEnhancer.results.rename', domain: 'generative', method: 'musicEnhancerResultsRename', capability: 'generative-history.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative music-enhancer sessions delete', wire: 'generative.musicEnhancer.sessions.delete', domain: 'generative', method: 'musicEnhancerSessionsDelete', capability: 'generative-history.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative music-enhancer sessions list', wire: 'generative.musicEnhancer.sessions.list', domain: 'generative', method: 'musicEnhancerSessionsList', capability: 'generative-history.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative music-enhancer sessions rename', wire: 'generative.musicEnhancer.sessions.rename', domain: 'generative', method: 'musicEnhancerSessionsRename', capability: 'generative-history.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative sound-generator', wire: 'generative.soundGenerator', domain: 'generative', method: 'soundGenerator', capability: 'generative.sound-generator', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'credits(sound-generator)' },
+    { path: 'generative sound-generator examples', wire: 'generative.soundGenerator.examples', domain: 'generative', method: 'soundGeneratorExamples', capability: 'generative.sound-generator', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative speech-generator', wire: 'generative.speechGenerator', domain: 'generative', method: 'speechGenerator', capability: 'generative.speech-generator', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'credits(speech-generator)' },
+    { path: 'generative speech-generator voices list', wire: 'generative.speechGenerator.voices.list', domain: 'generative', method: 'speechGeneratorVoicesList', capability: 'generative-voice-library.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative speech-generator voices recent', wire: 'generative.speechGenerator.voices.recent', domain: 'generative', method: 'speechGeneratorVoicesRecent', capability: 'generative-voice-library.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative speech-generator voices tags', wire: 'generative.speechGenerator.voices.tags', domain: 'generative', method: 'speechGeneratorVoicesTags', capability: 'generative-voice-library.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'generative stem-splitter', wire: 'generative.stemSplitter', domain: 'generative', method: 'stemSplitter', capability: 'generative.stem-splitter', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'credits(stem-splitter)' },
-    { path: 'generative vocal-to-midi', wire: 'generative.vocalToMidi', domain: 'generative', method: 'vocalToMidi', capability: 'generative.vocal-to-midi', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'generative vocal-to-midi', wire: 'generative.vocalToMidi', domain: 'generative', method: 'vocalToMidi', capability: 'generative.vocal-to-midi', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true, entitlement: 'membership' },
     { path: 'generative voice-changer convert', wire: 'generative.voiceChanger.convert', domain: 'generative', method: 'voiceChangerConvert', capability: 'generative.voice-changer', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'generative voice-changer models', wire: 'generative.voiceChanger.models', domain: 'generative', method: 'voiceChangerModels', capability: 'generative.voice-changer', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'history list', wire: 'history.list', domain: 'history', method: 'list', capability: 'history.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
@@ -10759,6 +14700,14 @@ export const OPERATIONS = [
     { path: 'history undo', wire: 'history.undo', domain: 'history', method: 'undo', capability: 'history.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: false },
     { path: 'import file', wire: 'import.file', domain: 'import', method: 'file', capability: 'import.invoke', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'instrument set', wire: 'instrument.set', domain: 'instrument', method: 'set', capability: 'soundsource.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'instrumentparam adjust-slide', wire: 'instrumentparam.adjustSlide', domain: 'instrumentparam', method: 'adjustSlide', capability: 'instrumentparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'instrumentparam create-slide', wire: 'instrumentparam.createSlide', domain: 'instrumentparam', method: 'createSlide', capability: 'instrumentparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'instrumentparam erase', wire: 'instrumentparam.erase', domain: 'instrumentparam', method: 'erase', capability: 'instrumentparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'instrumentparam list-lanes', wire: 'instrumentparam.listLanes', domain: 'instrumentparam', method: 'listLanes', capability: 'instrumentparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'instrumentparam read', wire: 'instrumentparam.read', domain: 'instrumentparam', method: 'read', capability: 'instrumentparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'instrumentparam remove-slide', wire: 'instrumentparam.removeSlide', domain: 'instrumentparam', method: 'removeSlide', capability: 'instrumentparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'instrumentparam slides', wire: 'instrumentparam.slides', domain: 'instrumentparam', method: 'slides', capability: 'instrumentparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'instrumentparam write', wire: 'instrumentparam.write', domain: 'instrumentparam', method: 'write', capability: 'instrumentparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
     { path: 'job cancel', wire: 'job.cancel', domain: 'job', method: 'cancel', capability: 'job.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'job discard-result', wire: 'job.discardResult', domain: 'job', method: 'discardResult', capability: 'job.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'job download', wire: 'job.download', domain: 'job', method: 'download', capability: 'job.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
@@ -10836,13 +14785,16 @@ export const OPERATIONS = [
     { path: 'track delete', wire: 'track.delete', domain: 'track', method: 'delete', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'track duplicate', wire: 'track.duplicate', domain: 'track', method: 'duplicate', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'track get', wire: 'track.get', domain: 'track', method: 'get', capability: 'track.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'track group', wire: 'track.group', domain: 'track', method: 'group', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'track list', wire: 'track.list', domain: 'track', method: 'list', capability: 'track.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'track move', wire: 'track.move', domain: 'track', method: 'move', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'track rename', wire: 'track.rename', domain: 'track', method: 'rename', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'track reorder', wire: 'track.reorder', domain: 'track', method: 'reorder', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'track resolve', wire: 'track.resolve', domain: 'track', method: 'resolve', capability: 'track.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'track set', wire: 'track.set', domain: 'track', method: 'set', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'track set-input', wire: 'track.setInput', domain: 'track', method: 'setInput', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'track set-language', wire: 'track.setLanguage', domain: 'track', method: 'setLanguage', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
+    { path: 'track ungroup', wire: 'track.ungroup', domain: 'track', method: 'ungroup', capability: 'track.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'transport loop', wire: 'transport.loop', domain: 'transport', method: 'loop', capability: 'transport.state', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: false },
     { path: 'transport metronome', wire: 'transport.metronome', domain: 'transport', method: 'metronome', capability: 'transport.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'transport play', wire: 'transport.play', domain: 'transport', method: 'play', capability: 'transport.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: false },
@@ -10860,9 +14812,17 @@ export const OPERATIONS = [
     { path: 'ui show-window', wire: 'ui.showWindow', domain: 'ui', method: 'showWindow', capability: 'ui.control', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'vocalparam layers', wire: 'vocalparam.layers', domain: 'vocalparam', method: 'layers', capability: 'vocalparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'vocalparam read', wire: 'vocalparam.read', domain: 'vocalparam', method: 'read', capability: 'vocalparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
-    { path: 'vocalparam set-voicing', wire: 'vocalparam.setVoicing', domain: 'vocalparam', method: 'setVoicing', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
-    { path: 'vocalparam voicing', wire: 'vocalparam.voicing', domain: 'vocalparam', method: 'voicing', capability: 'vocalparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'vocalparam write', wire: 'vocalparam.write', domain: 'vocalparam', method: 'write', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'vocalpitch carbon-copy', wire: 'vocalpitch.carbonCopy', domain: 'vocalpitch', method: 'carbonCopy', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'vocalpitch erase', wire: 'vocalpitch.erase', domain: 'vocalpitch', method: 'erase', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'vocalpitch modulate', wire: 'vocalpitch.modulate', domain: 'vocalpitch', method: 'modulate', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'vocalpitch read', wire: 'vocalpitch.read', domain: 'vocalpitch', method: 'read', capability: 'vocalparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'vocalpitch remove-vibrato', wire: 'vocalpitch.removeVibrato', domain: 'vocalpitch', method: 'removeVibrato', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'vocalpitch set-vibrato', wire: 'vocalpitch.setVibrato', domain: 'vocalpitch', method: 'setVibrato', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'vocalpitch set-voicing', wire: 'vocalpitch.setVoicing', domain: 'vocalpitch', method: 'setVoicing', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
+    { path: 'vocalpitch vibrato', wire: 'vocalpitch.vibrato', domain: 'vocalpitch', method: 'vibrato', capability: 'vocalparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'vocalpitch voicing', wire: 'vocalpitch.voicing', domain: 'vocalpitch', method: 'voicing', capability: 'vocalparam.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
+    { path: 'vocalpitch write', wire: 'vocalpitch.write', domain: 'vocalpitch', method: 'write', capability: 'vocalparam.write', ungated: false, mutating: true, fingerprintPrecondition: true, takesParams: true },
     { path: 'voice collect', wire: 'voice.collect', domain: 'voice', method: 'collect', capability: 'voice.write', ungated: false, mutating: true, fingerprintPrecondition: false, takesParams: true },
     { path: 'voice community', wire: 'voice.community', domain: 'voice', method: 'community', capability: 'voice.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
     { path: 'voice seeds', wire: 'voice.seeds', domain: 'voice', method: 'seeds', capability: 'voice.read', ungated: false, mutating: false, fingerprintPrecondition: false, takesParams: true },
@@ -10884,6 +14844,7 @@ export const NOTIFICATION_CHANNELS = [
 
 /** The token each operation requires, for the pre-wire guard: a call the session's grant cannot reach fails locally with the identical typed `CAPABILITY_DENIED` the host would have returned. Ungated operations are absent — they need no token. */
 export const REQUIRED_TOKENS = {
+    'app awaiting-user': 'app.state',
     'audio-plugin apply-preset': 'audioplugin.write',
     'audio-plugin editor capture': 'audioplugin.read',
     'audio-plugin editor click': 'audioplugin.control',
@@ -10912,7 +14873,22 @@ export const REQUIRED_TOKENS = {
     'audio-plugin set': 'audioplugin.write',
     'audio-plugin set-param': 'audioplugin.write',
     'audio-plugin set-state': 'audioplugin.write',
+    'audio-plugin sidechain set': 'audioplugin.write',
+    'audio-plugin sidechain sources': 'audioplugin.read',
     'audio-plugin slots': 'audioplugin.read',
+    'automation batch': 'automation.write',
+    'automation clear': 'automation.write',
+    'automation copy': 'automation.write',
+    'automation list': 'automation.read',
+    'automation offset': 'automation.write',
+    'automation ramp': 'automation.write',
+    'automation re-enable': 'automation.write',
+    'automation read': 'automation.read',
+    'automation remove-point': 'automation.write',
+    'automation set-point': 'automation.write',
+    'automation targets': 'automation.read',
+    'automation value': 'automation.read',
+    'automation write': 'automation.write',
     'blend add': 'voice.write',
     'blend create': 'voice.write',
     'blend delete': 'voice.write',
@@ -10951,16 +14927,31 @@ export const REQUIRED_TOKENS = {
     'clip list': 'clip.read',
     'clip lyrics': 'clip.read',
     'clip move': 'clip.write',
+    'clip normalize': 'clip.write',
     'clip note-content': 'clip.read',
     'clip reattach-audio': 'clip.write',
     'clip replace-content': 'clip.write',
     'clip resize': 'clip.write',
     'clip set': 'clip.write',
+    'clip set-analyzed-bpm': 'clip.write',
     'clip set-enabled': 'clip.write',
     'clip set-fades': 'clip.write',
+    'clip set-formant': 'clip.write',
     'clip set-gain': 'clip.write',
     'clip set-muted': 'clip.write',
+    'clip set-pitch': 'clip.write',
+    'clip set-reversed': 'clip.write',
     'clip split': 'clip.write',
+    'clip stretch': 'clip.write',
+    'clip sync-to-project': 'clip.write',
+    'clip warp add-marker': 'clip.write',
+    'clip warp delete-marker': 'clip.write',
+    'clip warp get': 'clip.read',
+    'clip warp move-marker': 'clip.write',
+    'clip warp reset-markers': 'clip.write',
+    'clip warp set': 'clip.write',
+    'clip warp set-clip-start': 'clip.write',
+    'clip warp write': 'clip.write',
     'device current': 'device.read',
     'device list': 'device.read',
     'device set-audio': 'device.write',
@@ -10997,11 +14988,24 @@ export const REQUIRED_TOKENS = {
     'fx set-room': 'audioplugin.write',
     'generative add-a-layer': 'generative.add-a-layer',
     'generative inspire-me': 'generative.inspire-me',
+    'generative inspire-me history delete': 'generative-history.control',
     'generative inspire-me history get': 'generative-history.read',
     'generative inspire-me history list': 'generative-history.read',
     'generative music-enhancer': 'generative.music-enhancer',
     'generative music-enhancer history get': 'generative-history.read',
     'generative music-enhancer history list': 'generative-history.read',
+    'generative music-enhancer results delete': 'generative-history.control',
+    'generative music-enhancer results list': 'generative-history.read',
+    'generative music-enhancer results rename': 'generative-history.control',
+    'generative music-enhancer sessions delete': 'generative-history.control',
+    'generative music-enhancer sessions list': 'generative-history.read',
+    'generative music-enhancer sessions rename': 'generative-history.control',
+    'generative sound-generator': 'generative.sound-generator',
+    'generative sound-generator examples': 'generative.sound-generator',
+    'generative speech-generator': 'generative.speech-generator',
+    'generative speech-generator voices list': 'generative-voice-library.read',
+    'generative speech-generator voices recent': 'generative-voice-library.read',
+    'generative speech-generator voices tags': 'generative-voice-library.read',
     'generative stem-splitter': 'generative.stem-splitter',
     'generative vocal-to-midi': 'generative.vocal-to-midi',
     'generative voice-changer convert': 'generative.voice-changer',
@@ -11011,6 +15015,14 @@ export const REQUIRED_TOKENS = {
     'history undo': 'history.control',
     'import file': 'import.invoke',
     'instrument set': 'soundsource.write',
+    'instrumentparam adjust-slide': 'instrumentparam.write',
+    'instrumentparam create-slide': 'instrumentparam.write',
+    'instrumentparam erase': 'instrumentparam.write',
+    'instrumentparam list-lanes': 'instrumentparam.read',
+    'instrumentparam read': 'instrumentparam.read',
+    'instrumentparam remove-slide': 'instrumentparam.write',
+    'instrumentparam slides': 'instrumentparam.read',
+    'instrumentparam write': 'instrumentparam.write',
     'job cancel': 'job.control',
     'job discard-result': 'job.control',
     'job download': 'job.control',
@@ -11088,13 +15100,16 @@ export const REQUIRED_TOKENS = {
     'track delete': 'track.write',
     'track duplicate': 'track.write',
     'track get': 'track.read',
+    'track group': 'track.write',
     'track list': 'track.read',
+    'track move': 'track.write',
     'track rename': 'track.write',
     'track reorder': 'track.write',
     'track resolve': 'track.read',
     'track set': 'track.write',
     'track set-input': 'track.write',
     'track set-language': 'track.write',
+    'track ungroup': 'track.write',
     'transport loop': 'transport.state',
     'transport metronome': 'transport.control',
     'transport play': 'transport.control',
@@ -11112,9 +15127,17 @@ export const REQUIRED_TOKENS = {
     'ui show-window': 'ui.control',
     'vocalparam layers': 'vocalparam.read',
     'vocalparam read': 'vocalparam.read',
-    'vocalparam set-voicing': 'vocalparam.write',
-    'vocalparam voicing': 'vocalparam.read',
     'vocalparam write': 'vocalparam.write',
+    'vocalpitch carbon-copy': 'vocalparam.write',
+    'vocalpitch erase': 'vocalparam.write',
+    'vocalpitch modulate': 'vocalparam.write',
+    'vocalpitch read': 'vocalparam.read',
+    'vocalpitch remove-vibrato': 'vocalparam.write',
+    'vocalpitch set-vibrato': 'vocalparam.write',
+    'vocalpitch set-voicing': 'vocalparam.write',
+    'vocalpitch vibrato': 'vocalparam.read',
+    'vocalpitch voicing': 'vocalparam.read',
+    'vocalpitch write': 'vocalparam.write',
     'voice collect': 'voice.write',
     'voice community': 'voice.read',
     'voice seeds': 'voice.read',
@@ -11123,12 +15146,12 @@ export const REQUIRED_TOKENS = {
 
 /** Each profile's transitive token expansion: a name for a bundle of capability tokens, so a grant can be measured against one name rather than token by token. A profile is met when every token here is granted. The capabilities are the contract — a profile is a convenience over them and grants nothing itself. Surface ceilings (ADR 0093 §6) sit here beside the versioned bundles (ADR 0022): a ceiling carries no version, moves with the Studio build enforcing it, and is not a capability to request. */
 export const PROFILES = {
-    'surface.cli-mcp': ['audioplugin.control', 'audioplugin.read', 'audioplugin.write', 'canvas.read', 'caret.read', 'caret.write', 'chord.read', 'chord.write', 'clip.read', 'clip.write', 'device.read', 'device.write', 'editor.read', 'editor.write', 'export.invoke', 'generative-history.read', 'generative.add-a-layer', 'generative.inspire-me', 'generative.music-enhancer', 'generative.stem-splitter', 'generative.vocal-to-midi', 'generative.voice-changer', 'history.control', 'history.read', 'import.invoke', 'job.control', 'job.read', 'lyric.read', 'lyric.write', 'midiparam.read', 'midiparam.write', 'note.read', 'note.write', 'project.lifecycle', 'project.read', 'recording.control', 'selection.read', 'selection.write', 'soundsource.read', 'soundsource.write', 'tempo.analyze', 'tempo.applyV2', 'tempo.read', 'tempo.write', 'timesig.read', 'timesig.write', 'track.audition', 'track.read', 'track.write', 'transport.control', 'transport.state', 'ui.control', 'ui.state', 'vocalparam.read', 'vocalparam.write', 'voice.read', 'voice.write'],
+    'surface.cli-mcp': ['app.state', 'audioplugin.control', 'audioplugin.read', 'audioplugin.write', 'automation.read', 'automation.write', 'canvas.read', 'caret.read', 'caret.write', 'chord.read', 'chord.write', 'clip.read', 'clip.write', 'device.read', 'device.write', 'editor.read', 'editor.write', 'export.invoke', 'generative-history.control', 'generative-history.read', 'generative-voice-library.read', 'generative.add-a-layer', 'generative.inspire-me', 'generative.music-enhancer', 'generative.sound-generator', 'generative.speech-generator', 'generative.stem-splitter', 'generative.vocal-to-midi', 'generative.voice-changer', 'history.control', 'history.read', 'import.invoke', 'instrumentparam.read', 'instrumentparam.write', 'job.control', 'job.read', 'lyric.read', 'lyric.write', 'midiparam.read', 'midiparam.write', 'note.read', 'note.write', 'project.lifecycle', 'project.read', 'recording.control', 'selection.read', 'selection.write', 'soundsource.read', 'soundsource.write', 'tempo.analyze', 'tempo.applyV2', 'tempo.read', 'tempo.write', 'timesig.read', 'timesig.write', 'track.audition', 'track.read', 'track.write', 'transport.control', 'transport.state', 'ui.control', 'ui.state', 'vocalparam.read', 'vocalparam.write', 'voice.read', 'voice.write'],
     'surface.extension-sdk': ['canvas.read', 'session.handshake', 'session.move', 'session.ping', 'session.shutdown', 'workflow.dev', 'workflow.ui'],
     'transport.v1': ['transport.control'],
     'ui.v1': ['workflow.ui'],
     'timeline.tempo.v1': ['tempo.analyze', 'tempo.applyV2', 'tempo.read', 'tempo.write'],
-    'generative.all.v1': ['generative.add-a-layer', 'generative.inspire-me', 'generative.music-enhancer', 'generative.stem-splitter', 'generative.vocal-to-midi', 'generative.voice-changer'],
+    'generative.all.v1': ['generative-voice-library.read', 'generative.add-a-layer', 'generative.inspire-me', 'generative.music-enhancer', 'generative.sound-generator', 'generative.speech-generator', 'generative.stem-splitter', 'generative.vocal-to-midi', 'generative.voice-changer'],
 } as const satisfies Readonly<Record<string, readonly CapabilityToken[]>>;
 
 /** The profiles above the registry still marks draft (ADR 0093 §6): one may be re-cut in a later release, so what it covers today is not a promise. Depending on a draft profile by name is allowed and this is how to know you are. */

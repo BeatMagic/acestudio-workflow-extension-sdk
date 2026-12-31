@@ -29,7 +29,7 @@ export type {
 export { encodeFrame, FrameDecoder, LocalSocketTransport } from "./local-socket.js";
 export { BridgePeer } from "./peer.js";
 export type { RequestHandler, RequestOptions } from "./peer.js";
-export { PROTOCOL_VERSION } from "./protocol.js";
+export { OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION } from "./protocol.js";
 export type { JsonRpcFault, JsonRpcMessage } from "./protocol.js";
 export type {
   ProfileScopedBindings,

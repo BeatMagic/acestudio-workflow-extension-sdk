@@ -70,7 +70,7 @@ Clip type of the active editor: Sing, Instrument, GenericMidi, Audio, or Chord. 
 isAvailable: boolean;
 ```
 
-Whether a pattern editor has valid content loaded. When false, every clip-context field below is absent.
+Whether the Clip editor has valid content loaded. When false, every clip-context field below is absent.
 
 ***
 
@@ -80,7 +80,17 @@ Whether a pattern editor has valid content loaded. When false, every clip-contex
 isVisible: boolean;
 ```
 
-Whether the editor window is currently shown.
+Whether the Clip editor shows. Docked, true only while the Bottom region is expanded on the Editor: false while it shows Plugins (`ui show-panel fx` switches it there) or is collapsed. Detached, true while it is open in its window, also while that window hides along with the Main window. False, with `placement` absent, before the Main window has built the editors or once it has begun tearing them down. No Operation closes the Clip editor; the user does. Docked, with the Bottom bar's Editor button or Shift+Tab. Detached, by closing its window, which docks it back.
+
+***
+
+### placement?
+
+```ts
+optional placement?: "docked" | "detached";
+```
+
+Where the Clip editor is (CONTEXT.md **Docked** / **Detached**). Detached is the user's global setting, kept across projects and sessions. No Operation docks or detaches the editor: ask the user. The detach button at the right end of the Clip editor's header detaches it; closing the detached window docks it back, and so does opening a project saved with the editor closed.
 
 ***
 

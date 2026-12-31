@@ -32,7 +32,7 @@ Requires the `ui.state` capability.
 hidePanel(params, options?): Promise<void>;
 ```
 
-Hide a dockable panel (mixer, fx, mv, v2m).
+Hide a dockable panel (mixer, fx, mv, v2m). Hiding fx collapses the bottom region while it shows Plugins, and leaves the Editor alone.
 
 Requires the `ui.control` capability.
 
@@ -138,7 +138,7 @@ Requires the `ui.state` capability — an ungranted subscription is refused at t
 showPanel(params, options?): Promise<void>;
 ```
 
-Show a dockable panel (mixer, fx, mv, v2m). Showing mv or v2m closes the other.
+Show a dockable panel (mixer, fx, mv, v2m). Showing mv or v2m closes the other. Showing fx expands the bottom region on Plugins, or switches it there from the Editor.
 
 Requires the `ui.control` capability.
 

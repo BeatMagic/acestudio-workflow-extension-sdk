@@ -10,7 +10,7 @@ Success payload of `track get`.
 optional clipCount?: number;
 ```
 
-Number of clips (patterns) on the track. Omitted for the master bus and an empty slot, which hold no clips at all.
+Number of clips (patterns) on the track. Omitted for a Group Track, an Empty track and the master bus.
 
 ***
 
@@ -20,7 +20,7 @@ Number of clips (patterns) on the track. Omitted for the master bus and an empty
 optional color?: string;
 ```
 
-Track color as a hex string, e.g. #ec4f44. Omitted for an empty slot and for the master, neither of which has one.
+Track color as a hex string, e.g. #eb4f44. Omitted for an empty slot and for the master, neither of which has one.
 
 ***
 
@@ -44,6 +44,16 @@ Default lyric language. Sing tracks only.
 
 ***
 
+### folded?
+
+```ts
+optional folded?: boolean;
+```
+
+Whether the group hides its descendants in the Arrangement. Group Tracks only.
+
+***
+
 ### isProtected?
 
 ```ts
@@ -60,12 +70,13 @@ Whether this marker track is system-owned and so protected from user delete and 
 optional mixer?: {
   gain: number;
   mute?: boolean;
+  mutedByGroup?: boolean;
   pan?: number;
   solo?: boolean;
 };
 ```
 
-Mixer settings, as `track get` reports them. Only `gain` is universal. The master bus carries a level and nothing else — `track set` refuses the other four on it — so the three it does not have are optional here rather than reported as neutral values it does not hold.
+Mixer settings, as `track get` reports them. Only `gain` is universal. The master bus carries a level and nothing else — `track set` refuses the other mixer writes on it.
 
 #### gain
 
@@ -81,7 +92,15 @@ Volume gain in **decibels**: -70 (effectively silent) to +6, with 0 = unity and 
 optional mute?: boolean;
 ```
 
-Whether the track is muted. Omitted for the master.
+The track's own Mute switch. Omitted for the master.
+
+#### mutedByGroup?
+
+```ts
+optional mutedByGroup?: boolean;
+```
+
+True when an ancestor Group Track is muted. Absent otherwise.
 
 #### pan?
 
@@ -98,6 +117,16 @@ optional solo?: boolean;
 ```
 
 Whether the track is soloed. Omitted for the master.
+
+***
+
+### parentTrackUuid?
+
+```ts
+optional parentTrackUuid?: string;
+```
+
+UUID of the immediate Group Track containing this Arrangement row. Present for an Empty track inside a group as well as for an occupied row.
 
 ***
 
@@ -321,7 +350,7 @@ Number of members in the group.
 optional offset?: number;
 ```
 
-Timing offset setting: a proportion of the engine's maximum doubling offset, 0 to 0.3, default 0.08 (`EnsembleConfigInfo::kOffsetRange`). Not a time. The UI shows it as 0% to 30%.
+Timing offset setting: a proportion of the engine's maximum doubling offset, 0 to 0.3, default 0.08. Not a time. The UI shows it as 0% to 30%.
 
 ##### metadata.spread?
 
@@ -329,7 +358,7 @@ Timing offset setting: a proportion of the engine's maximum doubling offset, 0 t
 optional spread?: number;
 ```
 
-Stereo spread setting on the UI's Spread scale: 0 to 10, default 3 (`EnsembleConfigInfo::kSpreadRange`). Not a normalized 0 to 1 width.
+Stereo spread setting on the UI's Spread scale: 0 to 10, default 3. Not a normalized 0 to 1 width.
 
 #### name?
 
@@ -397,7 +426,7 @@ Sound-source name, as `track list` reports it: the source name for Sing and Inst
 optional trackIndex?: number;
 ```
 
-0-based position, in the index space of `region`. Omitted for the master bus, which has no position in any region.
+0-based position in `region`, unfolded in the Arrangement. Omitted for the master bus, which has no position in any region.
 
 ***
 
@@ -411,13 +440,23 @@ Current display name. Omitted for the master bus, which carries no name of its o
 
 ***
 
+### tracks?
+
+```ts
+optional tracks?: TrackGetResult_TrackListEntry[];
+```
+
+Direct content children, in Arrangement order, even when folded. Group Tracks only.
+
+***
+
 ### trackType
 
 ```ts
 trackType: string;
 ```
 
-One of: Sing, Instrument, GenericMidi, Audio, Video, Marker, Chord, Empty (an arrangement slot holding no track), or Master.
+One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, Chord, Unsupported (a track a newer version of Studio made), Empty (an arrangement slot holding no track), or Master.
 
 ***
 

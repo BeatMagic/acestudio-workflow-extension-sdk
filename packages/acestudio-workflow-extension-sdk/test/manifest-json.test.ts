@@ -105,11 +105,24 @@ describe("serializeManifest", () => {
     expect(refusal(withField("capabilities", undefined))).toContain('"capabilities" must be an array');
   });
 
-  it("refuses the reserved operations key", () => {
-    // The v1 host rejects it outright rather than ignoring it, so that an extension
-    // declaring operations can never look like it works on a Studio that has no idea
-    // what they are. The type refuses one too — this is the untyped path.
-    expect(refusal(withField("operations", { "render-stems": {} }))).toContain('"operations" is reserved');
+  it("carries what the extension can do without, and the Studio it needs", () => {
+    const manifest = {
+      ...MANIFEST,
+      minStudioVersion: "2.4.0",
+      optionalCapabilities: ["track.read"],
+    } as const satisfies ExtensionManifest;
+    expect(JSON.parse(serializeManifest(manifest))).toMatchObject({
+      minStudioVersion: "2.4.0",
+      capabilities: ["clip.read", "export.invoke"],
+      optionalCapabilities: ["track.read"],
+    });
+    expect(refusal(withField("optionalCapabilities", [""]))).toContain('"optionalCapabilities[0]" must be');
+  });
+
+  it("refuses a Studio floor that is not a plain release version", () => {
+    for (const floor of ["2.4", "v2.4.0", "2.4.0-beta.1", "2.04.0", 2]) {
+      expect(refusal(withField("minStudioVersion", floor))).toContain('"minStudioVersion" must read major.minor.patch');
+    }
   });
 
   it("refuses a field it does not know, rather than dropping it", () => {

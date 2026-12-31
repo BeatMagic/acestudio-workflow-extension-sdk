@@ -27,7 +27,7 @@ import {
 import type { ManifestClient } from "./client.js";
 import type { ExtensionContext } from "./context.js";
 import { describeFailure, ExtensionError } from "./errors.js";
-import type { ExtensionManifest } from "./manifest.js";
+import type { ExtensionManifest, RequestedCapability } from "./manifest.js";
 import { DEBUG_ENV, readFlag, readSpawnContract, type Environment, type SpawnContract } from "./spawn-env.js";
 import { ChannelHub } from "./ui/channel.js";
 import { AssetRegistry } from "./ui/assets.js";
@@ -372,7 +372,15 @@ class ExtensionRun<M extends ExtensionManifest> {
    * @throws ExtensionError when the manifest and the hooks disagree.
    */
   private requireMoveHandlersToMatchManifest(): void {
-    const requested = this.definition.manifest.capabilities.includes(SESSION_MOVE);
+    const { capabilities, optionalCapabilities } = this.definition.manifest;
+    if (optionalCapabilities?.includes(SESSION_MOVE) === true) {
+      throw new ExtensionError(`\`${SESSION_MOVE}\` cannot be in \`optionalCapabilities\``, {
+        hint:
+          "move it to `capabilities` — an ACE Studio that did not grant it would move the project " +
+          "folder without asking this extension to stop writing first",
+      });
+    }
+    const requested = capabilities.includes(SESSION_MOVE);
     const { quiesce, resume } = this.definition;
     if (requested) {
       if (quiesce === undefined) {
@@ -392,6 +400,12 @@ class ExtensionRun<M extends ExtensionManifest> {
     }
   }
 
+  /** Everything the manifest asks for, whether or not it can do without it. */
+  private requestedCapabilities(): readonly RequestedCapability[] {
+    const { capabilities, optionalCapabilities = [] } = this.definition.manifest;
+    return [...capabilities, ...optionalCapabilities];
+  }
+
   private async openSession(contract: SpawnContract): Promise<BridgeConnection> {
     const transport =
       // `readSpawnContract` refused an environment without the endpoint, unless the
@@ -403,7 +417,7 @@ class ExtensionRun<M extends ExtensionManifest> {
       // Sent for the drivers that resolve a request against the registry. The
       // extension host does not: an extension's grant is the consent record from
       // install, and the handshake answers with it either way.
-      requestedCapabilities: this.definition.manifest.capabilities,
+      requestedCapabilities: this.requestedCapabilities(),
       // Core keeps its own log rather than being handed this one: the option is what
       // its public surface takes, and one boolean is what decides both.
       debug: this.debugEnabled,

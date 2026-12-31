@@ -8,6 +8,25 @@
 export type AnyBridgeErrorCode = BridgeErrorCode | SdkErrorCode;
 
 // @public
+export interface AppAwaitingUserResult {
+    awaitingUser?: {
+        note: string;
+        stage: string;
+    };
+    editorReady?: boolean;
+    warnings?: {
+        code: string;
+        hint?: string;
+        message: string;
+    }[];
+}
+
+// @public
+export interface AppOperations {
+    awaitingUser(options?: CallOptions): Promise<AppAwaitingUserResult>;
+}
+
+// @public
 export type ArtifactRow = Descriptor | ChannelRow;
 
 // @public
@@ -215,6 +234,7 @@ export interface AudioPluginEditorKeyResult {
 
 // @public
 export interface AudioPluginEditorOpenParams {
+    focus?: boolean;
     instance?: string;
     noReveal?: boolean;
     rack?: 'pre';
@@ -570,6 +590,8 @@ export interface AudioPluginOperations {
     set(params?: AudioPluginSetParams, options?: MutatingCallOptions): Promise<AudioPluginSetResult>;
     setParam(params: AudioPluginSetParamParams, options?: PreconditionCallOptions): Promise<AudioPluginSetParamResult>;
     setState(params: AudioPluginSetStateParams, options?: MutatingCallOptions): Promise<AudioPluginSetStateResult>;
+    sidechainSet(params?: AudioPluginSidechainSetParams, options?: MutatingCallOptions): Promise<AudioPluginSidechainSetResult>;
+    sidechainSources(params?: AudioPluginSidechainSourcesParams, options?: CallOptions): Promise<AudioPluginSidechainSourcesResult>;
     slots(params?: AudioPluginSlotsParams, options?: CallOptions): Promise<AudioPluginSlotsResult>;
 }
 
@@ -662,6 +684,7 @@ export interface AudioPluginSetParams {
     enabled?: boolean;
     instance?: string;
     name?: string;
+    on?: boolean;
     rack?: 'pre';
     region?: string;
     slot?: string;
@@ -683,7 +706,19 @@ export interface AudioPluginSetResult {
         instanceId: string;
         missing: boolean;
         name: string;
+        on: boolean;
         presetName?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
         slot: number;
         typeId: string;
         vendor?: string;
@@ -697,6 +732,17 @@ export interface AudioPluginSetResult {
         missing?: boolean;
         mounted: boolean;
         name?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
         slot: string;
         typeId?: string;
         vendor?: string;
@@ -726,6 +772,108 @@ export interface AudioPluginSetStateResult {
 }
 
 // @public
+export interface AudioPluginSidechainSetParams {
+    clearSource?: boolean;
+    enabled?: boolean;
+    gainDb?: number;
+    instance?: string;
+    region?: string;
+    slot?: string;
+    sourceRegion?: string;
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AudioPluginSidechainSetResult {
+    insert?: {
+        bypassed: boolean;
+        editorState?: {
+            open: boolean;
+            parked: boolean;
+        };
+        enabled: boolean;
+        format?: 'native' | 'vst3' | 'vst2' | 'au';
+        hasEditor?: boolean;
+        instanceId: string;
+        missing: boolean;
+        name: string;
+        on: boolean;
+        presetName?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
+        slot: number;
+        typeId: string;
+        vendor?: string;
+    };
+    insertCount?: number;
+    instrument?: {
+        enabled?: boolean;
+        format?: 'native' | 'vst3' | 'vst2' | 'au';
+        hasEditor?: boolean;
+        midiChannel?: string;
+        missing?: boolean;
+        mounted: boolean;
+        name?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
+        slot: string;
+        typeId?: string;
+        vendor?: string;
+    };
+    rack?: 'pre';
+    region?: string;
+    trackIndex?: number;
+    trackUuid: string;
+}
+
+// @public
+export interface AudioPluginSidechainSourcesParams {
+    instance?: string;
+    region?: string;
+    slot?: string;
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AudioPluginSidechainSourcesResult {
+    region?: string;
+    sourceCount: number;
+    sources: {
+        accepted: boolean;
+        current: boolean;
+        name: string;
+        refusal?: 'ownTrack' | 'signalLoop';
+        region?: string;
+        trackIndex?: number;
+        trackUuid: string;
+    }[];
+    trackIndex?: number;
+    trackUuid: string;
+}
+
+// @public
 export interface AudioPluginSlotsParams {
     rack?: 'pre';
     region?: string;
@@ -749,7 +897,19 @@ export interface AudioPluginSlotsResult {
         instanceId: string;
         missing: boolean;
         name: string;
+        on: boolean;
         presetName?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
         slot: number;
         typeId: string;
         vendor?: string;
@@ -762,6 +922,17 @@ export interface AudioPluginSlotsResult {
         missing?: boolean;
         mounted: boolean;
         name?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
         slot: string;
         typeId?: string;
         vendor?: string;
@@ -770,6 +941,1180 @@ export interface AudioPluginSlotsResult {
     region?: string;
     trackIndex?: number;
     trackUuid: string;
+}
+
+// @public
+export interface AutomationBatchParams {
+    dryRun?: boolean;
+    edits: {
+        clear?: {
+            dryRun?: boolean;
+            endSec?: number;
+            endTick?: number;
+            moduleId?: string;
+            param: string;
+            region?: string;
+            slot?: string;
+            startSec?: number;
+            startTick?: number;
+            trackIndex?: number;
+            trackUuid?: string;
+            wholeLane?: boolean;
+        };
+        copy?: {
+            dryRun?: boolean;
+            endSec?: number;
+            endTick?: number;
+            moduleId?: string;
+            param: string;
+            posSec?: number;
+            posTick?: number;
+            region?: string;
+            slot?: string;
+            sourceModuleId?: string;
+            sourceParam: string;
+            sourceRegion?: string;
+            sourceSlot?: string;
+            sourceTrackIndex?: number;
+            sourceTrackUuid?: string;
+            startSec?: number;
+            startTick?: number;
+            trackIndex?: number;
+            trackUuid?: string;
+        };
+        fingerprint?: Fingerprint;
+        kind: 'set-point' | 'remove-point' | 'write' | 'ramp' | 'offset' | 'copy' | 'clear' | 're-enable';
+        offset?: {
+            by: number;
+            dryRun?: boolean;
+            endSec?: number;
+            endTick?: number;
+            limitPolicy?: 'clamp' | 'constrain' | 'error';
+            moduleId?: string;
+            param: string;
+            region?: string;
+            slot?: string;
+            startSec?: number;
+            startTick?: number;
+            trackIndex?: number;
+            trackUuid?: string;
+            wholeLane?: boolean;
+        };
+        ramp?: {
+            bend?: number;
+            bounded?: boolean;
+            dryRun?: boolean;
+            endSec?: number;
+            endTick?: number;
+            endValue: number;
+            moduleId?: string;
+            param: string;
+            region?: string;
+            slot?: string;
+            startSec?: number;
+            startTick?: number;
+            startValue?: number;
+            trackIndex?: number;
+            trackUuid?: string;
+        };
+        reEnable?: {
+            moduleId?: string;
+            param: string;
+            region?: string;
+            slot?: string;
+            trackIndex?: number;
+            trackUuid?: string;
+        };
+        removePoint?: {
+            moduleId?: string;
+            param: string;
+            posSec?: number;
+            posTick?: number;
+            region?: string;
+            slot?: string;
+            trackIndex?: number;
+            trackUuid?: string;
+        };
+        setPoint?: {
+            bend?: number;
+            display?: string;
+            moduleId?: string;
+            param: string;
+            posSec?: number;
+            posTick?: number;
+            region?: string;
+            slot?: string;
+            trackIndex?: number;
+            trackUuid?: string;
+            value?: number;
+        };
+        write?: {
+            dryRun?: boolean;
+            from?: {
+                coverage: 'lane' | 'range';
+                endTick?: number;
+                fingerprint: Fingerprint;
+                interpolation: 'curve' | 'hold';
+                moduleId: string;
+                paramId: string;
+                points: {
+                    bend: number;
+                    pos: number;
+                    value: number;
+                }[];
+                startTick?: number;
+                trackUuid: string;
+            };
+            interpolation?: 'curve' | 'hold';
+            moduleId?: string;
+            param?: string;
+            points?: {
+                bend?: number;
+                pos: number;
+                value: number;
+            }[];
+            region?: string;
+            replace?: 'span' | 'lane';
+            slot?: string;
+            trackIndex?: number;
+            trackUuid?: string;
+        };
+    }[];
+}
+
+// @public
+export interface AutomationBatchResult {
+    changed: boolean;
+    results: {
+        affectedCount: number;
+        appliedDelta?: number;
+        changed: boolean;
+        clampedCount?: number;
+        coverage?: 'lane' | 'range';
+        created: boolean;
+        display?: string;
+        endMusical?: string;
+        endSec?: number;
+        endTick?: number;
+        fingerprint: Fingerprint;
+        limitPolicy?: 'clamp' | 'constrain' | 'error';
+        moduleId: string;
+        nativeUnit: 'tick';
+        paramId: string;
+        pointCount: number;
+        posMusical?: string;
+        posSec?: number;
+        posTick?: number;
+        region?: string;
+        replace?: 'span' | 'lane';
+        replaced?: boolean;
+        requestedDelta?: number;
+        slot?: string;
+        soloHeld?: boolean;
+        sourceEndSec?: number;
+        sourceEndTick?: number;
+        sourceModuleId?: string;
+        sourceParamId?: string;
+        sourceRegion?: string;
+        sourceSlot?: string;
+        sourceStartSec?: number;
+        sourceStartTick?: number;
+        sourceTrackIndex?: number;
+        sourceTrackUuid?: string;
+        startMusical?: string;
+        startSec?: number;
+        startTick?: number;
+        suspended: boolean;
+        trackIndex?: number;
+        trackUuid: string;
+        unit: string;
+        value?: number;
+    }[];
+}
+
+// @public
+export interface AutomationClearParams {
+    dryRun?: boolean;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    // (undocumented)
+    moduleId?: string;
+    param: string;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+    wholeLane?: boolean;
+}
+
+// @public
+export interface AutomationClearResult {
+    affectedCount: number;
+    appliedDelta?: number;
+    changed: boolean;
+    clampedCount?: number;
+    coverage?: 'lane' | 'range';
+    created: boolean;
+    display?: string;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    replaced?: boolean;
+    requestedDelta?: number;
+    // (undocumented)
+    slot?: string;
+    soloHeld?: boolean;
+    // (undocumented)
+    sourceEndSec?: number;
+    // (undocumented)
+    sourceEndTick?: number;
+    // (undocumented)
+    sourceModuleId?: string;
+    // (undocumented)
+    sourceParamId?: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceStartSec?: number;
+    sourceStartTick?: number;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value?: number;
+}
+
+// @public
+export interface AutomationCopyParams {
+    dryRun?: boolean;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    // (undocumented)
+    moduleId?: string;
+    param: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    sourceModuleId?: string;
+    sourceParam: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationCopyResult {
+    affectedCount: number;
+    appliedDelta?: number;
+    changed: boolean;
+    clampedCount?: number;
+    coverage?: 'lane' | 'range';
+    created: boolean;
+    display?: string;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    replaced?: boolean;
+    requestedDelta?: number;
+    // (undocumented)
+    slot?: string;
+    soloHeld?: boolean;
+    // (undocumented)
+    sourceEndSec?: number;
+    // (undocumented)
+    sourceEndTick?: number;
+    // (undocumented)
+    sourceModuleId?: string;
+    // (undocumented)
+    sourceParamId?: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceStartSec?: number;
+    sourceStartTick?: number;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value?: number;
+}
+
+// @public
+export interface AutomationListParams {
+    region?: string;
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationListResult {
+    // (undocumented)
+    laneCount: number;
+    // (undocumented)
+    lanes: {
+        available: boolean;
+        endSec?: number;
+        endTick?: number;
+        moduleId: string;
+        moduleName: string;
+        name: string;
+        nativeUnit: 'tick';
+        paramId: string;
+        pointCount: number;
+        region?: string;
+        slot?: string;
+        soloHeld: boolean;
+        startSec?: number;
+        startTick?: number;
+        suspended: boolean;
+        trackIndex?: number;
+        trackName: string;
+        trackUuid: string;
+    }[];
+}
+
+// @public
+export interface AutomationOffsetParams {
+    by: number;
+    dryRun?: boolean;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId?: string;
+    param: string;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+    wholeLane?: boolean;
+}
+
+// @public
+export interface AutomationOffsetResult {
+    affectedCount: number;
+    appliedDelta?: number;
+    changed: boolean;
+    clampedCount?: number;
+    coverage?: 'lane' | 'range';
+    created: boolean;
+    display?: string;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    replaced?: boolean;
+    requestedDelta?: number;
+    // (undocumented)
+    slot?: string;
+    soloHeld?: boolean;
+    // (undocumented)
+    sourceEndSec?: number;
+    // (undocumented)
+    sourceEndTick?: number;
+    // (undocumented)
+    sourceModuleId?: string;
+    // (undocumented)
+    sourceParamId?: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceStartSec?: number;
+    sourceStartTick?: number;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value?: number;
+}
+
+// @public
+export interface AutomationOperations {
+    batch(params: AutomationBatchParams, options?: MutatingCallOptions): Promise<AutomationBatchResult>;
+    clear(params: AutomationClearParams, options?: PreconditionCallOptions): Promise<AutomationClearResult>;
+    copy(params: AutomationCopyParams, options?: PreconditionCallOptions): Promise<AutomationCopyResult>;
+    list(params?: AutomationListParams, options?: CallOptions): Promise<AutomationListResult>;
+    offset(params: AutomationOffsetParams, options?: PreconditionCallOptions): Promise<AutomationOffsetResult>;
+    ramp(params: AutomationRampParams, options?: PreconditionCallOptions): Promise<AutomationRampResult>;
+    read(params: AutomationReadParams, options?: CallOptions): Promise<AutomationReadResult>;
+    reEnable(params: AutomationReEnableParams, options?: PreconditionCallOptions): Promise<AutomationReEnableResult>;
+    removePoint(params: AutomationRemovePointParams, options?: PreconditionCallOptions): Promise<AutomationRemovePointResult>;
+    setPoint(params: AutomationSetPointParams, options?: PreconditionCallOptions): Promise<AutomationSetPointResult>;
+    targets(params?: AutomationTargetsParams, options?: CallOptions): Promise<AutomationTargetsResult>;
+    value(params: AutomationValueParams, options?: CallOptions): Promise<AutomationValueResult>;
+    write(params?: AutomationWriteParams, options?: PreconditionCallOptions): Promise<AutomationWriteResult>;
+}
+
+// @public
+export interface AutomationRampParams {
+    bend?: number;
+    bounded?: boolean;
+    dryRun?: boolean;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    endValue: number;
+    // (undocumented)
+    moduleId?: string;
+    param: string;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    startValue?: number;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationRampResult {
+    affectedCount: number;
+    appliedDelta?: number;
+    changed: boolean;
+    clampedCount?: number;
+    coverage?: 'lane' | 'range';
+    created: boolean;
+    display?: string;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    replaced?: boolean;
+    requestedDelta?: number;
+    // (undocumented)
+    slot?: string;
+    soloHeld?: boolean;
+    // (undocumented)
+    sourceEndSec?: number;
+    // (undocumented)
+    sourceEndTick?: number;
+    // (undocumented)
+    sourceModuleId?: string;
+    // (undocumented)
+    sourceParamId?: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceStartSec?: number;
+    sourceStartTick?: number;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value?: number;
+}
+
+// @public
+export interface AutomationReadParams {
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    moduleId?: string;
+    param: string;
+    region?: string;
+    slot?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationReadResult {
+    // (undocumented)
+    available: boolean;
+    // (undocumented)
+    coverage: 'lane' | 'range';
+    empty: boolean;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    // (undocumented)
+    hasLane: boolean;
+    interpolation: 'curve' | 'hold';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    moduleName: string;
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    points: {
+        bend: number;
+        pos: number;
+        value: number;
+    }[];
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    soloHeld: boolean;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackName: string;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+}
+
+// @public
+export interface AutomationReEnableParams {
+    // (undocumented)
+    moduleId?: string;
+    param: string;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationReEnableResult {
+    affectedCount: number;
+    appliedDelta?: number;
+    changed: boolean;
+    clampedCount?: number;
+    coverage?: 'lane' | 'range';
+    created: boolean;
+    display?: string;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    replaced?: boolean;
+    requestedDelta?: number;
+    // (undocumented)
+    slot?: string;
+    soloHeld?: boolean;
+    // (undocumented)
+    sourceEndSec?: number;
+    // (undocumented)
+    sourceEndTick?: number;
+    // (undocumented)
+    sourceModuleId?: string;
+    // (undocumented)
+    sourceParamId?: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceStartSec?: number;
+    sourceStartTick?: number;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value?: number;
+}
+
+// @public
+export interface AutomationRemovePointParams {
+    // (undocumented)
+    moduleId?: string;
+    param: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationRemovePointResult {
+    affectedCount: number;
+    appliedDelta?: number;
+    changed: boolean;
+    clampedCount?: number;
+    coverage?: 'lane' | 'range';
+    created: boolean;
+    display?: string;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    replaced?: boolean;
+    requestedDelta?: number;
+    // (undocumented)
+    slot?: string;
+    soloHeld?: boolean;
+    // (undocumented)
+    sourceEndSec?: number;
+    // (undocumented)
+    sourceEndTick?: number;
+    // (undocumented)
+    sourceModuleId?: string;
+    // (undocumented)
+    sourceParamId?: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceStartSec?: number;
+    sourceStartTick?: number;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value?: number;
+}
+
+// @public
+export interface AutomationSetPointParams {
+    bend?: number;
+    // (undocumented)
+    display?: string;
+    // (undocumented)
+    moduleId?: string;
+    param: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+    value?: number;
+}
+
+// @public
+export interface AutomationSetPointResult {
+    affectedCount: number;
+    appliedDelta?: number;
+    changed: boolean;
+    clampedCount?: number;
+    coverage?: 'lane' | 'range';
+    created: boolean;
+    display?: string;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    replaced?: boolean;
+    requestedDelta?: number;
+    // (undocumented)
+    slot?: string;
+    soloHeld?: boolean;
+    // (undocumented)
+    sourceEndSec?: number;
+    // (undocumented)
+    sourceEndTick?: number;
+    // (undocumented)
+    sourceModuleId?: string;
+    // (undocumented)
+    sourceParamId?: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceStartSec?: number;
+    sourceStartTick?: number;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value?: number;
+}
+
+// @public
+export interface AutomationTargetsParams {
+    filter?: string;
+    moduleId?: string;
+    regex?: boolean;
+    region?: string;
+    slot?: string;
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationTargetsResult {
+    matchedCount: number;
+    // (undocumented)
+    targets: {
+        choices?: string[];
+        display: string;
+        hasLane: boolean;
+        kind: 'continuous' | 'stepped' | 'boolean' | 'choice';
+        max?: number;
+        min?: number;
+        moduleId: string;
+        moduleName: string;
+        name: string;
+        paramId: string;
+        pointCount: number;
+        region?: string;
+        slot?: string;
+        soloHeld: boolean;
+        stepCount?: number;
+        suspended: boolean;
+        trackIndex?: number;
+        trackName: string;
+        trackUuid: string;
+        unit?: string;
+        value: number;
+    }[];
+    totalCount: number;
+}
+
+// @public
+export interface AutomationValueParams {
+    // (undocumented)
+    moduleId?: string;
+    param: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationValueResult {
+    // (undocumented)
+    available: boolean;
+    currentDisplay?: string;
+    currentValue?: number;
+    empty: boolean;
+    fingerprint: Fingerprint;
+    // (undocumented)
+    hasLane: boolean;
+    interpolation: 'curve' | 'hold';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    moduleName: string;
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    origin: 'curve' | 'control';
+    // (undocumented)
+    paramId: string;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec: number;
+    // (undocumented)
+    posTick: number;
+    // (undocumented)
+    region?: string;
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    soloHeld: boolean;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackName: string;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value: number;
+}
+
+// @public
+export interface AutomationWriteParams {
+    dryRun?: boolean;
+    from?: {
+        coverage: 'lane' | 'range';
+        endTick?: number;
+        fingerprint: Fingerprint;
+        interpolation: 'curve' | 'hold';
+        moduleId: string;
+        paramId: string;
+        points: {
+            bend: number;
+            pos: number;
+            value: number;
+        }[];
+        startTick?: number;
+        trackUuid: string;
+    };
+    interpolation?: 'curve' | 'hold';
+    // (undocumented)
+    moduleId?: string;
+    param?: string;
+    points?: {
+        bend?: number;
+        pos: number;
+        value: number;
+    }[];
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    // (undocumented)
+    slot?: string;
+    // (undocumented)
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface AutomationWriteResult {
+    affectedCount: number;
+    appliedDelta?: number;
+    changed: boolean;
+    clampedCount?: number;
+    coverage?: 'lane' | 'range';
+    created: boolean;
+    display?: string;
+    // (undocumented)
+    endMusical?: string;
+    // (undocumented)
+    endSec?: number;
+    // (undocumented)
+    endTick?: number;
+    fingerprint: Fingerprint;
+    limitPolicy?: 'clamp' | 'constrain' | 'error';
+    // (undocumented)
+    moduleId: string;
+    // (undocumented)
+    nativeUnit: 'tick';
+    // (undocumented)
+    paramId: string;
+    pointCount: number;
+    // (undocumented)
+    posMusical?: string;
+    // (undocumented)
+    posSec?: number;
+    posTick?: number;
+    // (undocumented)
+    region?: string;
+    replace?: 'span' | 'lane';
+    replaced?: boolean;
+    requestedDelta?: number;
+    // (undocumented)
+    slot?: string;
+    soloHeld?: boolean;
+    // (undocumented)
+    sourceEndSec?: number;
+    // (undocumented)
+    sourceEndTick?: number;
+    // (undocumented)
+    sourceModuleId?: string;
+    // (undocumented)
+    sourceParamId?: string;
+    // (undocumented)
+    sourceRegion?: string;
+    // (undocumented)
+    sourceSlot?: string;
+    // (undocumented)
+    sourceStartSec?: number;
+    sourceStartTick?: number;
+    // (undocumented)
+    sourceTrackIndex?: number;
+    sourceTrackUuid?: string;
+    // (undocumented)
+    startMusical?: string;
+    // (undocumented)
+    startSec?: number;
+    startTick?: number;
+    // (undocumented)
+    suspended: boolean;
+    // (undocumented)
+    trackIndex?: number;
+    // (undocumented)
+    trackUuid: string;
+    unit: string;
+    value?: number;
 }
 
 // @public
@@ -1181,6 +2526,7 @@ export interface BridgeConnection<Bindings = PublicBindings> {
     // (undocumented)
     scoped<T extends CapabilityToken>(...tokens: T[]): ScopedBindings<T>;
     readonly sessionId: string;
+    readonly studioVersion: string | undefined;
 }
 
 // @public
@@ -1192,7 +2538,7 @@ export class BridgeError<C extends AnyBridgeErrorCode = AnyBridgeErrorCode> exte
 }
 
 // @public
-export type BridgeErrorCode = 'ALREADY_APPLIED' | 'AMBIGUOUS_SOURCE' | 'ANALYSIS_UNUSABLE' | 'AUDITION_NOT_SUPPORTED' | 'BRIDGE_UNREACHABLE' | 'CAPABILITY_DENIED' | 'CAPABILITY_OUT_OF_SURFACE' | 'CHORD_CLIP_NOW_LOOPING' | 'CLIP_CLAMPED_TO_SOURCE' | 'CLIP_OVERLAP' | 'CLIP_RANGE' | 'COLLECT_FAILED' | 'CONFIRMATION_REQUIRED' | 'CREDIT_INSUFFICIENT' | 'EDITOR_NOT_OPEN' | 'EDITOR_PARKED' | 'FINGERPRINT_SCOPE_MISMATCH' | 'FOLDER_NOT_EMPTY' | 'FORMAT_UNAVAILABLE' | 'HANDLER_FAILED' | 'INVALID_ARG' | 'IO_ERROR' | 'JOB_NOT_CANCELLABLE' | 'MEMBERSHIP_REQUIRED' | 'MISSING_ARG' | 'NEW_FAILED' | 'NOTE_OVERLAP' | 'NOT_FOUND' | 'NOT_READY' | 'NOT_RESIZABLE' | 'NOT_SUPPORTED' | 'NO_EMBEDDED_VIEW' | 'NO_PATTERN_EDIT_OPEN' | 'NO_PROJECT_OPEN' | 'OPEN_FAILED' | 'PHONEME_SYLLABLE_SHAPE' | 'PHONEME_TIMINGS_UNAVAILABLE' | 'PHONEME_VOWEL_LIMIT' | 'PRESET_EXISTS' | 'PRESET_MISMATCH' | 'PRESET_READ_ONLY' | 'REVEAL_REQUIRED' | 'SAVE_FAILED' | 'SCAN_IN_PROGRESS' | 'SESSION_INVALID' | 'STALE_WRITE' | 'TIMEOUT' | 'TIME_UNIT_REQUIRED' | 'TRACK_NOT_EMPTY' | 'TRACK_PROTECTED' | 'UNAVAILABLE' | 'UNKNOWN_CAPABILITY' | 'UNKNOWN_COMMAND' | 'UNSAVED_CHANGES' | 'USER_BUSY';
+export type BridgeErrorCode = 'ACCESS_DENIED' | 'ALREADY_APPLIED' | 'AMBIGUOUS_SOURCE' | 'ANALYSIS_UNUSABLE' | 'AUDITION_NOT_SUPPORTED' | 'BRIDGE_UNREACHABLE' | 'CAPABILITY_DENIED' | 'CAPABILITY_OUT_OF_SURFACE' | 'CHORD_CLIP_NOW_LOOPING' | 'CLIP_CLAMPED_TO_SOURCE' | 'CLIP_OVERLAP' | 'CLIP_RANGE' | 'COLLECT_FAILED' | 'CONFIRMATION_REQUIRED' | 'CREDIT_INSUFFICIENT' | 'EDITOR_NOT_OPEN' | 'EDITOR_PARKED' | 'FINGERPRINT_SCOPE_MISMATCH' | 'FOLDER_NOT_EMPTY' | 'FORMAT_UNAVAILABLE' | 'HANDLER_FAILED' | 'INVALID_ARG' | 'IO_ERROR' | 'JOB_NOT_CANCELLABLE' | 'MEMBERSHIP_REQUIRED' | 'MISSING_ARG' | 'NEW_FAILED' | 'NOTE_OVERLAP' | 'NOT_FOUND' | 'NOT_READY' | 'NOT_RESIZABLE' | 'NOT_SUPPORTED' | 'NO_EMBEDDED_VIEW' | 'NO_PATTERN_EDIT_OPEN' | 'NO_PROJECT_OPEN' | 'OPEN_FAILED' | 'PHONEME_SYLLABLE_SHAPE' | 'PHONEME_TIMINGS_UNAVAILABLE' | 'PHONEME_VOWEL_LIMIT' | 'PRESET_EXISTS' | 'PRESET_MISMATCH' | 'PRESET_READ_ONLY' | 'REVEAL_REQUIRED' | 'SAVE_FAILED' | 'SCAN_IN_PROGRESS' | 'SESSION_INVALID' | 'SPEECH_MENTION_UNMATCHED' | 'STALE_WRITE' | 'TIMEOUT' | 'TIME_UNIT_REQUIRED' | 'TRACK_NOT_EMPTY' | 'TRACK_PROTECTED' | 'UNAVAILABLE' | 'UNKNOWN_CAPABILITY' | 'UNKNOWN_COMMAND' | 'UNSAVED_CHANGES' | 'USER_BUSY' | 'USER_RECORDING' | 'WARP_EDITS_EXIST' | 'WARP_EDITS_REPLACED';
 
 // @public
 export interface BridgeErrorDetails {
@@ -1316,10 +2662,10 @@ export interface CanvasOperations {
 }
 
 // @public
-export const CAPABILITY_TOKENS: readonly ["audioplugin.control", "audioplugin.read", "audioplugin.write", "canvas.read", "caret.read", "caret.write", "chord.read", "chord.write", "clip.read", "clip.write", "device.read", "device.write", "editor.read", "editor.write", "export.invoke", "generative-history.read", "generative.add-a-layer", "generative.inspire-me", "generative.music-enhancer", "generative.stem-splitter", "generative.vocal-to-midi", "generative.voice-changer", "history.control", "history.read", "import.invoke", "job.control", "job.read", "lyric.read", "lyric.write", "midiparam.read", "midiparam.write", "note.read", "note.write", "project.lifecycle", "project.read", "recording.control", "selection.read", "selection.write", "session.handshake", "session.move", "session.ping", "session.shutdown", "soundsource.read", "soundsource.write", "tempo.analyze", "tempo.applyV2", "tempo.read", "tempo.write", "timesig.read", "timesig.write", "track.audition", "track.read", "track.write", "transport.control", "transport.state", "ui.control", "ui.state", "vocalparam.read", "vocalparam.write", "voice.read", "voice.write", "workflow.dev", "workflow.ui"];
+export const CAPABILITY_TOKENS: readonly ["app.state", "audioplugin.control", "audioplugin.read", "audioplugin.write", "automation.read", "automation.write", "canvas.read", "caret.read", "caret.write", "chord.read", "chord.write", "clip.read", "clip.write", "device.read", "device.write", "editor.read", "editor.write", "export.invoke", "generative-history.control", "generative-history.read", "generative-voice-library.read", "generative.add-a-layer", "generative.inspire-me", "generative.music-enhancer", "generative.sound-generator", "generative.speech-generator", "generative.stem-splitter", "generative.vocal-to-midi", "generative.voice-changer", "history.control", "history.read", "import.invoke", "instrumentparam.read", "instrumentparam.write", "job.control", "job.read", "lyric.read", "lyric.write", "midiparam.read", "midiparam.write", "note.read", "note.write", "project.lifecycle", "project.read", "recording.control", "selection.read", "selection.write", "session.handshake", "session.move", "session.ping", "session.shutdown", "soundsource.read", "soundsource.write", "tempo.analyze", "tempo.applyV2", "tempo.read", "tempo.write", "timesig.read", "timesig.write", "track.audition", "track.read", "track.write", "transport.control", "transport.state", "ui.control", "ui.state", "vocalparam.read", "vocalparam.write", "voice.read", "voice.write", "workflow.dev", "workflow.ui"];
 
 // @public
-export type CapabilityToken = 'audioplugin.control' | 'audioplugin.read' | 'audioplugin.write' | 'canvas.read' | 'caret.read' | 'caret.write' | 'chord.read' | 'chord.write' | 'clip.read' | 'clip.write' | 'device.read' | 'device.write' | 'editor.read' | 'editor.write' | 'export.invoke' | 'generative-history.read' | 'generative.add-a-layer' | 'generative.inspire-me' | 'generative.music-enhancer' | 'generative.stem-splitter' | 'generative.vocal-to-midi' | 'generative.voice-changer' | 'history.control' | 'history.read' | 'import.invoke' | 'job.control' | 'job.read' | 'lyric.read' | 'lyric.write' | 'midiparam.read' | 'midiparam.write' | 'note.read' | 'note.write' | 'project.lifecycle' | 'project.read' | 'recording.control' | 'selection.read' | 'selection.write' | 'session.handshake' | 'session.move' | 'session.ping' | 'session.shutdown' | 'soundsource.read' | 'soundsource.write' | 'tempo.analyze' | 'tempo.applyV2' | 'tempo.read' | 'tempo.write' | 'timesig.read' | 'timesig.write' | 'track.audition' | 'track.read' | 'track.write' | 'transport.control' | 'transport.state' | 'ui.control' | 'ui.state' | 'vocalparam.read' | 'vocalparam.write' | 'voice.read' | 'voice.write' | 'workflow.dev' | 'workflow.ui';
+export type CapabilityToken = 'app.state' | 'audioplugin.control' | 'audioplugin.read' | 'audioplugin.write' | 'automation.read' | 'automation.write' | 'canvas.read' | 'caret.read' | 'caret.write' | 'chord.read' | 'chord.write' | 'clip.read' | 'clip.write' | 'device.read' | 'device.write' | 'editor.read' | 'editor.write' | 'export.invoke' | 'generative-history.control' | 'generative-history.read' | 'generative-voice-library.read' | 'generative.add-a-layer' | 'generative.inspire-me' | 'generative.music-enhancer' | 'generative.sound-generator' | 'generative.speech-generator' | 'generative.stem-splitter' | 'generative.vocal-to-midi' | 'generative.voice-changer' | 'history.control' | 'history.read' | 'import.invoke' | 'instrumentparam.read' | 'instrumentparam.write' | 'job.control' | 'job.read' | 'lyric.read' | 'lyric.write' | 'midiparam.read' | 'midiparam.write' | 'note.read' | 'note.write' | 'project.lifecycle' | 'project.read' | 'recording.control' | 'selection.read' | 'selection.write' | 'session.handshake' | 'session.move' | 'session.ping' | 'session.shutdown' | 'soundsource.read' | 'soundsource.write' | 'tempo.analyze' | 'tempo.applyV2' | 'tempo.read' | 'tempo.write' | 'timesig.read' | 'timesig.write' | 'track.audition' | 'track.read' | 'track.write' | 'transport.control' | 'transport.state' | 'ui.control' | 'ui.state' | 'vocalparam.read' | 'vocalparam.write' | 'voice.read' | 'voice.write' | 'workflow.dev' | 'workflow.ui';
 
 // @public
 export interface CaretGetParams {
@@ -1722,9 +3068,10 @@ export interface ClipAudioContentResult {
 
 // @public
 export interface ClipBeatContentParams {
-    clipIndex: number;
+    clipIndex?: number;
+    clipUuid?: string;
     region?: string;
-    trackIndex: number;
+    trackIndex?: number;
 }
 
 // @public
@@ -1897,6 +3244,7 @@ export interface ClipGetParams {
 
 // @public
 export interface ClipGetResult {
+    analyzedBpm?: number;
     audioMedia?: {
         clipInSec: number;
         loadingState: string;
@@ -1907,7 +3255,13 @@ export interface ClipGetResult {
     clipType: string;
     clipUuid: string;
     color: string;
+    crossfade?: boolean;
     enabled: boolean;
+    fadeIn?: number;
+    fadeInShape?: number[];
+    fadeOut?: number;
+    fadeOutShape?: number[];
+    formant?: number;
     gain?: number;
     geometry: {
         clipBegin: number;
@@ -1934,7 +3288,9 @@ export interface ClipGetResult {
         posTick: number;
     };
     isColorLinkToTrack: boolean;
+    pitch?: number;
     rawName: string;
+    reversed?: boolean;
     usedTimeUnit: string;
     videoMedia?: {
         clipInSec: number;
@@ -1946,6 +3302,12 @@ export interface ClipGetResult {
         muted: boolean;
         sourceDurationSec: number;
         sourcePath: string;
+    };
+    warp?: {
+        enabled: boolean;
+        markerCount: number;
+        mode: 'general' | 'solo' | 'speech';
+        stretch: number;
     };
 }
 
@@ -2058,6 +3420,22 @@ export interface ClipMoveResult {
 }
 
 // @public
+export interface ClipNormalizeParams {
+    clipUuids: string[];
+}
+
+// @public
+export interface ClipNormalizeResult {
+    clips: {
+        changed: boolean;
+        clipUuid: string;
+        gain: number;
+        previousGain: number;
+    }[];
+    updatedCount: number;
+}
+
+// @public
 export interface ClipNoteContentParams {
     clipIndex: number;
     rangeBegin?: number;
@@ -2094,7 +3472,7 @@ export interface ClipNoteContentResult {
 // @public
 export interface ClipOperations {
     audioContent(params: ClipAudioContentParams, options?: CallOptions): Promise<ClipAudioContentResult>;
-    beatContent(params: ClipBeatContentParams, options?: CallOptions): Promise<ClipBeatContentResult>;
+    beatContent(params?: ClipBeatContentParams, options?: CallOptions): Promise<ClipBeatContentResult>;
     consolidate(params: ClipConsolidateParams, options?: MutatingCallOptions): Promise<ClipConsolidateResult>;
     create(params: ClipCreateParams, options?: MutatingCallOptions): Promise<ClipCreateResult>;
     delete(params: ClipDeleteParams, options?: MutatingCallOptions): Promise<ClipDeleteResult>;
@@ -2104,17 +3482,32 @@ export interface ClipOperations {
     list(params?: ClipListParams, options?: CallOptions): Promise<ClipListResult>;
     lyrics(params: ClipLyricsParams, options?: CallOptions): Promise<ClipLyricsResult>;
     move(params: ClipMoveParams, options?: MutatingCallOptions): Promise<ClipMoveResult>;
+    normalize(params: ClipNormalizeParams, options?: MutatingCallOptions): Promise<ClipNormalizeResult>;
     noteContent(params: ClipNoteContentParams, options?: CallOptions): Promise<ClipNoteContentResult>;
     onChanged(listener: (event: ChangeEvent) => void): Unsubscribe;
     reattachAudio(params: ClipReattachAudioParams, options?: MutatingCallOptions): Promise<ClipReattachAudioResult>;
     replaceContent(params: ClipReplaceContentParams, options?: PreconditionCallOptions): Promise<ClipReplaceContentResult>;
     resize(params: ClipResizeParams, options?: MutatingCallOptions): Promise<ClipResizeResult>;
     set(params: ClipSetParams, options?: MutatingCallOptions): Promise<ClipSetResult>;
+    setAnalyzedBpm(params: ClipSetAnalyzedBpmParams, options?: MutatingCallOptions): Promise<ClipSetAnalyzedBpmResult>;
     setEnabled(params: ClipSetEnabledParams, options?: MutatingCallOptions): Promise<ClipSetEnabledResult>;
     setFades(params: ClipSetFadesParams, options?: MutatingCallOptions): Promise<ClipSetFadesResult>;
+    setFormant(params: ClipSetFormantParams, options?: MutatingCallOptions): Promise<ClipSetFormantResult>;
     setGain(params: ClipSetGainParams, options?: MutatingCallOptions): Promise<ClipSetGainResult>;
     setMuted(params: ClipSetMutedParams, options?: MutatingCallOptions): Promise<ClipSetMutedResult>;
+    setPitch(params: ClipSetPitchParams, options?: MutatingCallOptions): Promise<ClipSetPitchResult>;
+    setReversed(params: ClipSetReversedParams, options?: MutatingCallOptions): Promise<ClipSetReversedResult>;
     split(params: ClipSplitParams, options?: MutatingCallOptions): Promise<ClipSplitResult>;
+    stretch(params: ClipStretchParams, options?: MutatingCallOptions): Promise<ClipStretchResult>;
+    syncToProject(params: ClipSyncToProjectParams, options?: MutatingCallOptions): Promise<ClipSyncToProjectResult>;
+    warpAddMarker(params: ClipWarpAddMarkerParams, options?: MutatingCallOptions): Promise<ClipWarpAddMarkerResult>;
+    warpDeleteMarker(params: ClipWarpDeleteMarkerParams, options?: MutatingCallOptions): Promise<ClipWarpDeleteMarkerResult>;
+    warpGet(params: ClipWarpGetParams, options?: CallOptions): Promise<ClipWarpGetResult>;
+    warpMoveMarker(params: ClipWarpMoveMarkerParams, options?: MutatingCallOptions): Promise<ClipWarpMoveMarkerResult>;
+    warpResetMarkers(params: ClipWarpResetMarkersParams, options?: MutatingCallOptions): Promise<ClipWarpResetMarkersResult>;
+    warpSet(params: ClipWarpSetParams, options?: MutatingCallOptions): Promise<ClipWarpSetResult>;
+    warpSetClipStart(params: ClipWarpSetClipStartParams, options?: MutatingCallOptions): Promise<ClipWarpSetClipStartResult>;
+    warpWrite(params: ClipWarpWriteParams, options?: PreconditionCallOptions): Promise<ClipWarpWriteResult>;
 }
 
 // @public
@@ -2190,6 +3583,22 @@ export interface ClipResizeResult {
 }
 
 // @public
+export interface ClipSetAnalyzedBpmParams {
+    bpm?: number;
+    clear?: boolean;
+    clipUuid: string;
+    fromBeats?: boolean;
+}
+
+// @public
+export interface ClipSetAnalyzedBpmResult {
+    analyzedBpm?: number;
+    changed: boolean;
+    clipUuid: string;
+    previousBpm?: number;
+}
+
+// @public
 export interface ClipSetEnabledParams {
     clipUuids: string[];
     enabled: boolean;
@@ -2221,6 +3630,23 @@ export interface ClipSetFadesResult {
     fadeIn?: number;
     fadeOut: number;
     nextClipUuid?: string;
+}
+
+// @public
+export interface ClipSetFormantParams {
+    clipUuids: string[];
+    semitones: number;
+}
+
+// @public
+export interface ClipSetFormantResult {
+    clips: {
+        changed: boolean;
+        clipUuid: string;
+        formant: number;
+        previousFormant: number;
+    }[];
+    updatedCount: number;
 }
 
 // @public
@@ -2260,6 +3686,23 @@ export interface ClipSetParams {
 }
 
 // @public
+export interface ClipSetPitchParams {
+    clipUuids: string[];
+    semitones: number;
+}
+
+// @public
+export interface ClipSetPitchResult {
+    clips: {
+        changed: boolean;
+        clipUuid: string;
+        pitch: number;
+        previousPitch: number;
+    }[];
+    updatedCount: number;
+}
+
+// @public
 export interface ClipSetResult {
     clipName: string;
     clipType: string;
@@ -2282,6 +3725,22 @@ export interface ClipSetResult {
     };
     isColorLinkToTrack: boolean;
     rawName: string;
+}
+
+// @public
+export interface ClipSetReversedParams {
+    clipUuids: string[];
+    reversed: boolean;
+}
+
+// @public
+export interface ClipSetReversedResult {
+    clips: {
+        changed: boolean;
+        clipUuid: string;
+        reversed: boolean;
+    }[];
+    updatedCount: number;
 }
 
 // @public
@@ -2333,6 +3792,262 @@ export interface ClipSplitResult {
             sourcePosSec: number;
         };
     };
+}
+
+// @public
+export interface ClipStretchParams {
+    clipUuid: string;
+    dryRun?: boolean;
+    durSec?: number;
+    durTick?: number;
+    endSec?: number;
+    endTick?: number;
+    noOverwrite?: boolean;
+    onOccupied?: string;
+    reset?: boolean;
+    startSec?: number;
+    startTick?: number;
+}
+
+// @public
+export interface ClipStretchResult {
+    changed: boolean;
+    clipUuid: string;
+    dryRun: boolean;
+    previousStretch: number;
+    span: {
+        endMusical?: string;
+        endSec: number;
+        endTick: number;
+        startMusical?: string;
+        startSec: number;
+        startTick: number;
+    };
+    stretch: number;
+    warnings?: {
+        code: string;
+        hint?: string;
+        message: string;
+    }[];
+}
+
+// @public
+export interface ClipSyncToProjectParams {
+    clipUuid: string;
+    dryRun?: boolean;
+    noOverwrite?: boolean;
+}
+
+// @public
+export interface ClipSyncToProjectResult {
+    changed: boolean;
+    clipUuid: string;
+    dryRun: boolean;
+    markerCount: number;
+    markerSpan: {
+        endMusical?: string;
+        endSec: number;
+        endTick: number;
+        startMusical?: string;
+        startSec: number;
+        startTick: number;
+    };
+    span: {
+        endMusical?: string;
+        endSec: number;
+        endTick: number;
+        startMusical?: string;
+        startSec: number;
+        startTick: number;
+    };
+    warnings?: {
+        code: string;
+        hint?: string;
+        message: string;
+    }[];
+}
+
+// @public
+export interface ClipWarpAddMarkerParams {
+    atSec?: number;
+    atTick?: number;
+    clipUuid: string;
+    sourceSec?: number;
+}
+
+// @public
+export interface ClipWarpAddMarkerResult {
+    clipUuid: string;
+    marker: {
+        id: number;
+        musical?: string;
+        sec?: number;
+        sourceSec: number;
+        tick?: number;
+    };
+}
+
+// @public
+export interface ClipWarpDeleteMarkerParams {
+    clipUuid: string;
+    markerIds: number[];
+}
+
+// @public
+export interface ClipWarpDeleteMarkerResult {
+    clipUuid: string;
+    deletedIds: number[];
+    markerCount: number;
+}
+
+// @public
+export interface ClipWarpGetParams {
+    clipUuid: string;
+}
+
+// @public
+export interface ClipWarpGetResult {
+    clipUuid: string;
+    enabled: boolean;
+    fingerprint: Fingerprint;
+    markerCount: number;
+    markers: {
+        id: number;
+        musical?: string;
+        sec?: number;
+        sourceSec: number;
+        tick?: number;
+    }[];
+    mode: 'general' | 'solo' | 'speech';
+    stretch: number;
+}
+
+// @public
+export interface ClipWarpMoveMarkerParams {
+    clipUuid: string;
+    earlierSec?: number;
+    earlierTick?: number;
+    laterSec?: number;
+    laterTick?: number;
+    markerIds: number[];
+    toSec?: number;
+    toTick?: number;
+}
+
+// @public
+export interface ClipWarpMoveMarkerResult {
+    clipUuid: string;
+    markers: {
+        id: number;
+        musical?: string;
+        sec?: number;
+        sourceSec: number;
+        tick?: number;
+    }[];
+    movedCount: number;
+}
+
+// @public
+export interface ClipWarpResetMarkersParams {
+    clipUuid: string;
+}
+
+// @public
+export interface ClipWarpResetMarkersResult {
+    changed: boolean;
+    clipUuid: string;
+    markers: {
+        id: number;
+        musical?: string;
+        sec?: number;
+        sourceSec: number;
+        tick?: number;
+    }[];
+}
+
+// @public
+export interface ClipWarpSetClipStartParams {
+    atSec?: number;
+    atTick?: number;
+    clipUuid: string;
+    markerId?: number;
+}
+
+// @public
+export interface ClipWarpSetClipStartResult {
+    changed: boolean;
+    clipUuid: string;
+    marker?: {
+        id: number;
+        musical?: string;
+        sec?: number;
+        sourceSec: number;
+        tick?: number;
+    };
+    span: {
+        endMusical?: string;
+        endSec: number;
+        endTick: number;
+        startMusical?: string;
+        startSec: number;
+        startTick: number;
+    };
+}
+
+// @public
+export interface ClipWarpSetParams {
+    clipUuids: string[];
+    enabled?: boolean;
+    mode?: 'general' | 'solo' | 'speech';
+}
+
+// @public
+export interface ClipWarpSetResult {
+    clips: {
+        changed: boolean;
+        clipUuid: string;
+        enabled: boolean;
+        markerCount: number;
+        mode: 'general' | 'solo' | 'speech';
+        stretch: number;
+    }[];
+    updatedCount: number;
+}
+
+// @public
+export interface ClipWarpWriteParams {
+    dryRun?: boolean;
+    from: {
+        clipUuid: string;
+        enabled?: boolean;
+        fingerprint: Fingerprint;
+        markerCount?: number;
+        markers: {
+            id?: number;
+            musical?: string;
+            sec?: number;
+            sourceSec: number;
+            tick?: number;
+        }[];
+        mode?: 'general' | 'solo' | 'speech';
+        stretch?: number;
+    };
+}
+
+// @public
+export interface ClipWarpWriteResult {
+    addedCount: number;
+    clipUuid: string;
+    deletedCount: number;
+    dryRun: boolean;
+    markers: {
+        id: number;
+        musical?: string;
+        sec?: number;
+        sourceSec: number;
+        tick?: number;
+    }[];
+    movedCount: number;
 }
 
 // @public
@@ -2552,14 +4267,20 @@ export interface EditorCurrentClipResult {
 }
 
 // @public
+export interface EditorOpenParams {
+    focus?: boolean;
+}
+
+// @public
 export interface EditorOpenResult {
+    placement: 'docked' | 'detached';
     wasAlreadyVisible: boolean;
 }
 
 // @public
 export interface EditorOperations {
     currentClip(options?: CallOptions): Promise<EditorCurrentClipResult>;
-    open(options?: MutatingCallOptions): Promise<EditorOpenResult>;
+    open(params?: EditorOpenParams, options?: MutatingCallOptions): Promise<EditorOpenResult>;
     status(options?: CallOptions): Promise<EditorStatusResult>;
     tickRange(options?: CallOptions): Promise<EditorTickRangeResult>;
 }
@@ -2574,6 +4295,7 @@ export interface EditorStatusResult {
     editorType?: string;
     isAvailable: boolean;
     isVisible: boolean;
+    placement?: 'docked' | 'detached';
     region?: string;
     supportedArticulations?: string[];
     supportedLanguages?: string[];
@@ -2782,6 +4504,7 @@ export interface ExportMidiParams {
     to?: number;
     trackUuids?: string[];
     withLyrics?: boolean;
+    withPitch?: boolean;
     withSyllables?: boolean;
 }
 
@@ -2898,7 +4621,19 @@ export interface FxAddResult {
         instanceId: string;
         missing: boolean;
         name: string;
+        on: boolean;
         presetName?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
         slot: number;
         typeId: string;
         vendor?: string;
@@ -2934,7 +4669,19 @@ export interface FxApplyChainResult {
         instanceId: string;
         missing: boolean;
         name: string;
+        on: boolean;
         presetName?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
         slot: number;
         typeId: string;
         vendor?: string;
@@ -3037,7 +4784,19 @@ export interface FxInsertChainResult {
         instanceId: string;
         missing: boolean;
         name: string;
+        on: boolean;
         presetName?: string;
+        sidechain?: {
+            editable: boolean;
+            enabled: boolean;
+            gainDb: number;
+            source?: {
+                name: string;
+                region?: string;
+                trackIndex?: number;
+                trackUuid: string;
+            };
+        };
         slot: number;
         typeId: string;
         vendor?: string;
@@ -3228,6 +4987,11 @@ export interface GenerativeAddALayerResult {
 }
 
 // @public
+export interface GenerativeInspireMeHistoryDeleteParams {
+    resultId: string;
+}
+
+// @public
 export interface GenerativeInspireMeHistoryGetParams {
     taskId: string;
 }
@@ -3286,6 +5050,7 @@ export interface GenerativeInspireMeHistoryListResult {
 export interface GenerativeInspireMeParams {
     instrumental?: boolean;
     lyrics?: string;
+    mode: 'idea' | 'lyrics';
     prompt?: string;
     title?: string;
 }
@@ -3375,14 +5140,106 @@ export interface GenerativeMusicEnhancerResult {
 }
 
 // @public
+export interface GenerativeMusicEnhancerResultsDeleteParams {
+    resultId: string;
+}
+
+// @public
+export interface GenerativeMusicEnhancerResultsListParams {
+    page?: number;
+    pageSize?: number;
+    refresh?: boolean;
+    session: string;
+}
+
+// @public
+export interface GenerativeMusicEnhancerResultsListResult {
+    generations: {
+        audios: {
+            duration: number;
+            localPath?: string;
+            resultId: string;
+            state: 'streaming' | 'need-download' | 'downloading' | 'local-ready';
+        }[];
+        generatingNum?: number;
+        id: number;
+        lyrics: string;
+        status: 'generating' | 'succeeded' | 'failed';
+        tags: string;
+        taskId: string;
+        title: string;
+    }[];
+    page: number;
+    pageSize: number;
+    status: 'warming' | 'ready';
+    total: number;
+}
+
+// @public
+export interface GenerativeMusicEnhancerResultsRenameParams {
+    newName: string;
+    taskId: string;
+}
+
+// @public
+export interface GenerativeMusicEnhancerSessionsDeleteParams {
+    taskId: string;
+}
+
+// @public
+export interface GenerativeMusicEnhancerSessionsListParams {
+    page?: number;
+    pageSize?: number;
+    refresh?: boolean;
+}
+
+// @public
+export interface GenerativeMusicEnhancerSessionsListResult {
+    page: number;
+    pageSize: number;
+    sessions: {
+        audioUrl?: string;
+        bpm?: string;
+        enableBeat: boolean;
+        id: number;
+        lyrics: string;
+        status: 'analyzing' | 'ready' | 'failed';
+        tags: string;
+        taskId: string;
+        title: string;
+    }[];
+    status: 'warming' | 'ready';
+    total: number;
+}
+
+// @public
+export interface GenerativeMusicEnhancerSessionsRenameParams {
+    newName: string;
+    taskId: string;
+}
+
+// @public
 export interface GenerativeOperations {
     addALayer(params: GenerativeAddALayerParams, options?: MutatingCallOptions): Promise<GenerativeAddALayerResult>;
-    inspireMe(params?: GenerativeInspireMeParams, options?: MutatingCallOptions): Promise<GenerativeInspireMeResult>;
+    inspireMe(params: GenerativeInspireMeParams, options?: MutatingCallOptions): Promise<GenerativeInspireMeResult>;
+    inspireMeHistoryDelete(params: GenerativeInspireMeHistoryDeleteParams, options?: MutatingCallOptions): Promise<void>;
     inspireMeHistoryGet(params: GenerativeInspireMeHistoryGetParams, options?: CallOptions): Promise<GenerativeInspireMeHistoryGetResult>;
     inspireMeHistoryList(params?: GenerativeInspireMeHistoryListParams, options?: CallOptions): Promise<GenerativeInspireMeHistoryListResult>;
     musicEnhancer(params?: GenerativeMusicEnhancerParams, options?: MutatingCallOptions): Promise<GenerativeMusicEnhancerResult>;
     musicEnhancerHistoryGet(params: GenerativeMusicEnhancerHistoryGetParams, options?: CallOptions): Promise<GenerativeMusicEnhancerHistoryGetResult>;
     musicEnhancerHistoryList(params?: GenerativeMusicEnhancerHistoryListParams, options?: CallOptions): Promise<GenerativeMusicEnhancerHistoryListResult>;
+    musicEnhancerResultsDelete(params: GenerativeMusicEnhancerResultsDeleteParams, options?: MutatingCallOptions): Promise<void>;
+    musicEnhancerResultsList(params: GenerativeMusicEnhancerResultsListParams, options?: CallOptions): Promise<GenerativeMusicEnhancerResultsListResult>;
+    musicEnhancerResultsRename(params: GenerativeMusicEnhancerResultsRenameParams, options?: MutatingCallOptions): Promise<void>;
+    musicEnhancerSessionsDelete(params: GenerativeMusicEnhancerSessionsDeleteParams, options?: MutatingCallOptions): Promise<void>;
+    musicEnhancerSessionsList(params?: GenerativeMusicEnhancerSessionsListParams, options?: CallOptions): Promise<GenerativeMusicEnhancerSessionsListResult>;
+    musicEnhancerSessionsRename(params: GenerativeMusicEnhancerSessionsRenameParams, options?: MutatingCallOptions): Promise<void>;
+    soundGenerator(params: GenerativeSoundGeneratorParams, options?: MutatingCallOptions): Promise<GenerativeSoundGeneratorResult>;
+    soundGeneratorExamples(params?: GenerativeSoundGeneratorExamplesParams, options?: MutatingCallOptions): Promise<GenerativeSoundGeneratorExamplesResult>;
+    speechGenerator(params: GenerativeSpeechGeneratorParams, options?: MutatingCallOptions): Promise<GenerativeSpeechGeneratorResult>;
+    speechGeneratorVoicesList(params?: GenerativeSpeechGeneratorVoicesListParams, options?: CallOptions): Promise<GenerativeSpeechGeneratorVoicesListResult>;
+    speechGeneratorVoicesRecent(params?: GenerativeSpeechGeneratorVoicesRecentParams, options?: CallOptions): Promise<GenerativeSpeechGeneratorVoicesRecentResult>;
+    speechGeneratorVoicesTags(params?: GenerativeSpeechGeneratorVoicesTagsParams, options?: CallOptions): Promise<GenerativeSpeechGeneratorVoicesTagsResult>;
     stemSplitter(params: GenerativeStemSplitterParams, options?: MutatingCallOptions): Promise<GenerativeStemSplitterResult>;
     vocalToMidi(params: GenerativeVocalToMidiParams, options?: MutatingCallOptions): Promise<GenerativeVocalToMidiResult>;
     voiceChangerConvert(params: GenerativeVoiceChangerConvertParams, options?: MutatingCallOptions): Promise<GenerativeVoiceChangerConvertResult>;
@@ -3390,11 +5247,220 @@ export interface GenerativeOperations {
 }
 
 // @public
+export interface GenerativeSoundGeneratorExamplesParams {
+    model?: 'seedaudio' | 'elevenlabs';
+}
+
+// @public
+export interface GenerativeSoundGeneratorExamplesResult {
+    // (undocumented)
+    count: number;
+    examples: {
+        displayName: string;
+        prompt: string;
+    }[];
+    model: 'seedaudio' | 'elevenlabs';
+    status: 'ready' | 'warming';
+}
+
+// @public
+export interface GenerativeSoundGeneratorParams {
+    dryRun?: boolean;
+    from: number;
+    loop?: boolean;
+    loudness?: number;
+    model?: 'seedaudio' | 'elevenlabs';
+    pitchOffset?: number;
+    prompt: string;
+    promptInfluence?: number;
+    references?: {
+        from?: number;
+        path?: string;
+        to?: number;
+        verticalSelection?: {
+            beginIndex?: number;
+            beginRegion?: string;
+            endIndex?: number;
+            endRegion?: string;
+            rawBegin?: number;
+            rawEnd?: number;
+        };
+    }[];
+    to: number;
+    trackUuid: string;
+}
+
+// @public
+export interface GenerativeSoundGeneratorResult {
+    cancellable: boolean;
+    delivery: string;
+    dryRun: boolean;
+    estimate: {
+        cost?: number;
+        model: 'seedaudio' | 'elevenlabs';
+        quantity: number;
+        unit: string;
+    };
+    from?: number;
+    jobClass: string;
+    jobId?: string;
+    to?: number;
+    trackUuid: string;
+}
+
+// @public
+export interface GenerativeSpeechGeneratorParams {
+    at: number;
+    dialogue?: {
+        text: string;
+        voiceId: string;
+    }[];
+    dryRun?: boolean;
+    loudness?: number;
+    model?: 'seedaudio' | 'elevenlabs';
+    pitchOffset?: number;
+    script?: string;
+    speakers?: {
+        description?: string;
+        key?: string;
+        name: string;
+        reference?: {
+            from?: number;
+            path?: string;
+            to?: number;
+            verticalSelection?: {
+                beginIndex?: number;
+                beginRegion?: string;
+                endIndex?: number;
+                endRegion?: string;
+                rawBegin?: number;
+                rawEnd?: number;
+            };
+        };
+        voiceId?: string;
+    }[];
+    speed?: number;
+    stability?: number;
+    trackUuid: string;
+}
+
+// @public
+export interface GenerativeSpeechGeneratorResult {
+    cancellable: boolean;
+    delivery: string;
+    dryRun: boolean;
+    estimate: {
+        cost?: number;
+        model: 'seedaudio' | 'elevenlabs';
+        quantity: number;
+        unit: string;
+    };
+    from?: number;
+    jobClass: string;
+    jobId?: string;
+    to?: number;
+    trackUuid: string;
+    warnings?: {
+        code: string;
+        hint?: string;
+        message: string;
+    }[];
+}
+
+// @public
+export interface GenerativeSpeechGeneratorVoicesListParams {
+    accent?: string;
+    age?: string;
+    category?: string;
+    gender?: string;
+    language?: string;
+    page?: number;
+    pageSize?: number;
+    provider?: 'seedaudio' | 'elevenlabs';
+    scenario?: string;
+    search?: string;
+    style?: string;
+    useCase?: string;
+}
+
+// @public
+export interface GenerativeSpeechGeneratorVoicesListResult {
+    count: number;
+    error?: string;
+    hasMore?: boolean;
+    nextPage?: number;
+    page?: number;
+    pageSize?: number;
+    provider: 'seedaudio' | 'elevenlabs';
+    voices: {
+        accent?: string;
+        age?: string;
+        category?: string;
+        gender?: string;
+        languages?: string[];
+        name: string;
+        previewUrl?: string;
+        scenario?: string;
+        style?: string;
+        useCase?: string;
+        voiceId: string;
+    }[];
+}
+
+// @public
+export interface GenerativeSpeechGeneratorVoicesRecentParams {
+    provider?: 'seedaudio' | 'elevenlabs';
+}
+
+// @public
+export interface GenerativeSpeechGeneratorVoicesRecentResult {
+    count: number;
+    provider: 'seedaudio' | 'elevenlabs';
+    voices: {
+        accent?: string;
+        age?: string;
+        category?: string;
+        gender?: string;
+        languages?: string[];
+        name: string;
+        previewUrl?: string;
+        scenario?: string;
+        style?: string;
+        useCase?: string;
+        voiceId: string;
+    }[];
+}
+
+// @public
+export interface GenerativeSpeechGeneratorVoicesTagsParams {
+    provider?: 'seedaudio' | 'elevenlabs';
+}
+
+// @public
+export interface GenerativeSpeechGeneratorVoicesTagsResult {
+    count: number;
+    dimensions: {
+        key: string;
+        label: string;
+        options: {
+            count: number;
+            emoji?: string;
+            label: string;
+            value: string;
+        }[];
+    }[];
+    error?: string;
+    provider: 'seedaudio' | 'elevenlabs';
+}
+
+// @public
 export interface GenerativeStemSplitterParams {
     clipUuid: string;
+    from?: number;
     mode?: 'basic' | 'professional' | 'advanced' | 'customized';
     prompt?: string;
     removeReverb?: boolean;
+    to?: number;
 }
 
 // @public
@@ -3403,10 +5469,12 @@ export interface GenerativeStemSplitterResult {
     cancellable: boolean;
     clipUuid: string;
     delivery: string;
+    from: number;
     jobClass: string;
     // (undocumented)
     jobId: string;
     mode?: 'basic' | 'professional' | 'advanced' | 'customized';
+    to: number;
     trackUuids: string[];
 }
 
@@ -3414,7 +5482,10 @@ export interface GenerativeStemSplitterResult {
 export interface GenerativeVocalToMidiParams {
     applyPitch?: boolean;
     clipUuid: string;
-    language: 'chinese' | 'english' | 'japanese' | 'spanish' | 'korean' | 'french' | 'italian' | 'portuguese' | 'notes-only';
+    from?: number;
+    language: 'chinese' | 'english' | 'japanese' | 'spanish' | 'korean' | 'french' | 'italian' | 'portuguese' | 'notes-only' | 'auto-detect';
+    model?: 'v1' | 'v2';
+    to?: number;
     trackUuid?: string;
 }
 
@@ -3435,6 +5506,14 @@ export interface GenerativeVoiceChangerConvertParams {
     correctToScale?: string;
     from: number;
     modelIds: number[];
+    modelSettings?: {
+        correctToKey?: string;
+        correctToScale?: string;
+        modelId: number;
+        pitchCorrection?: number;
+        randomOffset?: number;
+        semitones?: number;
+    }[];
     pitchCorrection?: number;
     randomOffset?: number;
     removeInstrument?: boolean;
@@ -3497,6 +5576,7 @@ export interface GrantProvenance {
 // @public
 export interface HandshakeParams {
     authToken: string;
+    oldestProtocolVersion?: number;
     protocolVersion: number;
     requestedCapabilities?: string[];
 }
@@ -3505,7 +5585,9 @@ export interface HandshakeParams {
 export interface HandshakeResult {
     acceptedProtocolVersion: number;
     grantedTokens: string[];
+    methodRevisions?: Record<string, number>;
     sessionId: string;
+    studioVersion?: string;
 }
 
 // @public
@@ -3573,6 +5655,7 @@ export interface ImportFileParams {
     splitPolyphonic?: boolean;
     trackIndex?: number;
     trackUuid?: string;
+    withPitch?: boolean;
     withTempo?: boolean;
     withTimeSignatures?: boolean;
 }
@@ -3630,6 +5713,277 @@ export type InDomainOf<Rows extends SurfaceRow, T extends string> = Exclude<Reac
 // @public
 export interface InstrumentOperations {
     set(params: InstrumentSetParams, options?: MutatingCallOptions): Promise<InstrumentSetResult>;
+}
+
+// @public
+export interface InstrumentparamAdjustSlideParams {
+    // (undocumented)
+    blockId: string;
+    // (undocumented)
+    clipUuid: string;
+    // (undocumented)
+    edge: 'begin' | 'end';
+    fingerprint: Fingerprint;
+    tick: number;
+}
+
+// @public
+export interface InstrumentparamAdjustSlideResult {
+    // (undocumented)
+    blocks: {
+        begin: number;
+        direction: 'up' | 'down';
+        edges: ('begin' | 'end')[];
+        end: number;
+        id: string;
+    }[];
+    changed?: boolean;
+    // (undocumented)
+    clipUuid: string;
+    // (undocumented)
+    fingerprint: Fingerprint;
+}
+
+// @public
+export interface InstrumentparamCreateSlideParams {
+    // (undocumented)
+    clipUuid: string;
+    // (undocumented)
+    direction: 'up' | 'down';
+    // (undocumented)
+    endpoint: 'head' | 'tail';
+    fingerprint?: Fingerprint;
+    length: number;
+    // (undocumented)
+    noteUuid: string;
+}
+
+// @public
+export interface InstrumentparamCreateSlideResult {
+    // (undocumented)
+    blocks: {
+        begin: number;
+        direction: 'up' | 'down';
+        edges: ('begin' | 'end')[];
+        end: number;
+        id: string;
+    }[];
+    changed?: boolean;
+    // (undocumented)
+    clipUuid: string;
+    // (undocumented)
+    fingerprint: Fingerprint;
+}
+
+// @public
+export interface InstrumentparamEraseParams {
+    // (undocumented)
+    clipUuid: string;
+    fingerprint?: Fingerprint;
+    // (undocumented)
+    lane: string;
+    // (undocumented)
+    range: {
+        begin: number;
+        end: number;
+    };
+}
+
+// @public
+export interface InstrumentparamEraseResult {
+    changed?: boolean;
+    // (undocumented)
+    clipUuid: string;
+    coverage?: {
+        begin: number;
+        end: number;
+    }[];
+    fingerprint?: Fingerprint;
+    intervals?: {
+        begin: number;
+        end: number;
+    }[];
+    // (undocumented)
+    lane: string;
+    // (undocumented)
+    layer: 'authored' | 'realized';
+    samples?: unknown[];
+    segments?: {
+        points: {
+            storedValue?: number;
+            tick: number;
+            value: number;
+        }[];
+    }[];
+    ticks?: number[];
+}
+
+// @public
+export interface InstrumentparamListLanesParams {
+    clipUuid: string;
+}
+
+// @public
+export interface InstrumentparamListLanesResult {
+    // (undocumented)
+    clipUuid: string;
+    lanes: {
+        key: string;
+        maxValue?: number;
+        minValue?: number;
+        name: string;
+        type: 'dynamic' | 'switch' | 'slide';
+    }[];
+}
+
+// @public
+export interface InstrumentparamOperations {
+    adjustSlide(params: InstrumentparamAdjustSlideParams, options?: PreconditionCallOptions): Promise<InstrumentparamAdjustSlideResult>;
+    createSlide(params: InstrumentparamCreateSlideParams, options?: PreconditionCallOptions): Promise<InstrumentparamCreateSlideResult>;
+    erase(params: InstrumentparamEraseParams, options?: PreconditionCallOptions): Promise<InstrumentparamEraseResult>;
+    listLanes(params: InstrumentparamListLanesParams, options?: CallOptions): Promise<InstrumentparamListLanesResult>;
+    read(params: InstrumentparamReadParams, options?: CallOptions): Promise<InstrumentparamReadResult>;
+    removeSlide(params: InstrumentparamRemoveSlideParams, options?: PreconditionCallOptions): Promise<InstrumentparamRemoveSlideResult>;
+    slides(params: InstrumentparamSlidesParams, options?: CallOptions): Promise<InstrumentparamSlidesResult>;
+    write(params: InstrumentparamWriteParams, options?: PreconditionCallOptions): Promise<InstrumentparamWriteResult>;
+}
+
+// @public
+export interface InstrumentparamReadParams {
+    // (undocumented)
+    clipUuid: string;
+    // (undocumented)
+    lane: string;
+    layer?: 'authored' | 'realized';
+    range?: {
+        begin: number;
+        end: number;
+    };
+    ticks?: number[];
+}
+
+// @public
+export interface InstrumentparamReadResult {
+    changed?: boolean;
+    // (undocumented)
+    clipUuid: string;
+    coverage?: {
+        begin: number;
+        end: number;
+    }[];
+    fingerprint?: Fingerprint;
+    intervals?: {
+        begin: number;
+        end: number;
+    }[];
+    // (undocumented)
+    lane: string;
+    // (undocumented)
+    layer: 'authored' | 'realized';
+    samples?: unknown[];
+    segments?: {
+        points: {
+            storedValue?: number;
+            tick: number;
+            value: number;
+        }[];
+    }[];
+    ticks?: number[];
+}
+
+// @public
+export interface InstrumentparamRemoveSlideParams {
+    // (undocumented)
+    blockId: string;
+    // (undocumented)
+    clipUuid: string;
+    fingerprint: Fingerprint;
+}
+
+// @public
+export interface InstrumentparamRemoveSlideResult {
+    // (undocumented)
+    blocks: {
+        begin: number;
+        direction: 'up' | 'down';
+        edges: ('begin' | 'end')[];
+        end: number;
+        id: string;
+    }[];
+    changed?: boolean;
+    // (undocumented)
+    clipUuid: string;
+    // (undocumented)
+    fingerprint: Fingerprint;
+}
+
+// @public
+export interface InstrumentparamSlidesParams {
+    clipUuid: string;
+}
+
+// @public
+export interface InstrumentparamSlidesResult {
+    // (undocumented)
+    blocks: {
+        begin: number;
+        direction: 'up' | 'down';
+        edges: ('begin' | 'end')[];
+        end: number;
+        id: string;
+    }[];
+    changed?: boolean;
+    // (undocumented)
+    clipUuid: string;
+    // (undocumented)
+    fingerprint: Fingerprint;
+}
+
+// @public
+export interface InstrumentparamWriteParams {
+    // (undocumented)
+    clipUuid: string;
+    fingerprint?: Fingerprint;
+    // (undocumented)
+    lane: string;
+    points?: {
+        storedValue?: number;
+        tick: number;
+        value: number;
+    }[];
+    range?: {
+        begin: number;
+        end: number;
+    };
+}
+
+// @public
+export interface InstrumentparamWriteResult {
+    changed?: boolean;
+    // (undocumented)
+    clipUuid: string;
+    coverage?: {
+        begin: number;
+        end: number;
+    }[];
+    fingerprint?: Fingerprint;
+    intervals?: {
+        begin: number;
+        end: number;
+    }[];
+    // (undocumented)
+    lane: string;
+    // (undocumented)
+    layer: 'authored' | 'realized';
+    samples?: unknown[];
+    segments?: {
+        points: {
+            storedValue?: number;
+            tick: number;
+            value: number;
+        }[];
+    }[];
+    ticks?: number[];
 }
 
 // @public
@@ -4383,6 +6737,9 @@ export const NOTIFICATION_CHANNELS: readonly [{
 }];
 
 // @public
+export const OLDEST_PROTOCOL_VERSION = 2;
+
+// @public
 export interface OperationDescriptor {
     readonly bulkEncoding?: 'base64';
     readonly capability: string;
@@ -4399,6 +6756,16 @@ export interface OperationDescriptor {
 
 // @public
 export const OPERATIONS: readonly [{
+    readonly path: "app awaiting-user";
+    readonly wire: "app.awaitingUser";
+    readonly domain: "app";
+    readonly method: "awaitingUser";
+    readonly capability: "app.state";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: false;
+}, {
     readonly path: "audio-plugin apply-preset";
     readonly wire: "audioPlugin.applyPreset";
     readonly domain: "audio-plugin";
@@ -4679,6 +7046,26 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
+    readonly path: "audio-plugin sidechain set";
+    readonly wire: "audioPlugin.sidechain.set";
+    readonly domain: "audio-plugin";
+    readonly method: "sidechainSet";
+    readonly capability: "audioplugin.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "audio-plugin sidechain sources";
+    readonly wire: "audioPlugin.sidechain.sources";
+    readonly domain: "audio-plugin";
+    readonly method: "sidechainSources";
+    readonly capability: "audioplugin.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
     readonly path: "audio-plugin slots";
     readonly wire: "audioPlugin.slots";
     readonly domain: "audio-plugin";
@@ -4687,6 +7074,136 @@ export const OPERATIONS: readonly [{
     readonly ungated: false;
     readonly mutating: false;
     readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation batch";
+    readonly wire: "automation.batch";
+    readonly domain: "automation";
+    readonly method: "batch";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation clear";
+    readonly wire: "automation.clear";
+    readonly domain: "automation";
+    readonly method: "clear";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation copy";
+    readonly wire: "automation.copy";
+    readonly domain: "automation";
+    readonly method: "copy";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation list";
+    readonly wire: "automation.list";
+    readonly domain: "automation";
+    readonly method: "list";
+    readonly capability: "automation.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation offset";
+    readonly wire: "automation.offset";
+    readonly domain: "automation";
+    readonly method: "offset";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation ramp";
+    readonly wire: "automation.ramp";
+    readonly domain: "automation";
+    readonly method: "ramp";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation re-enable";
+    readonly wire: "automation.reEnable";
+    readonly domain: "automation";
+    readonly method: "reEnable";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation read";
+    readonly wire: "automation.read";
+    readonly domain: "automation";
+    readonly method: "read";
+    readonly capability: "automation.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation remove-point";
+    readonly wire: "automation.removePoint";
+    readonly domain: "automation";
+    readonly method: "removePoint";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation set-point";
+    readonly wire: "automation.setPoint";
+    readonly domain: "automation";
+    readonly method: "setPoint";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation targets";
+    readonly wire: "automation.targets";
+    readonly domain: "automation";
+    readonly method: "targets";
+    readonly capability: "automation.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation value";
+    readonly wire: "automation.value";
+    readonly domain: "automation";
+    readonly method: "value";
+    readonly capability: "automation.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "automation write";
+    readonly wire: "automation.write";
+    readonly domain: "automation";
+    readonly method: "write";
+    readonly capability: "automation.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
     readonly takesParams: true;
 }, {
     readonly path: "blend add";
@@ -5069,6 +7586,16 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
+    readonly path: "clip normalize";
+    readonly wire: "clip.normalize";
+    readonly domain: "clip";
+    readonly method: "normalize";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
     readonly path: "clip note-content";
     readonly wire: "clip.noteContent";
     readonly domain: "clip";
@@ -5119,6 +7646,16 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
+    readonly path: "clip set-analyzed-bpm";
+    readonly wire: "clip.setAnalyzedBpm";
+    readonly domain: "clip";
+    readonly method: "setAnalyzedBpm";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
     readonly path: "clip set-enabled";
     readonly wire: "clip.setEnabled";
     readonly domain: "clip";
@@ -5133,6 +7670,16 @@ export const OPERATIONS: readonly [{
     readonly wire: "clip.setFades";
     readonly domain: "clip";
     readonly method: "setFades";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip set-formant";
+    readonly wire: "clip.setFormant";
+    readonly domain: "clip";
+    readonly method: "setFormant";
     readonly capability: "clip.write";
     readonly ungated: false;
     readonly mutating: true;
@@ -5159,6 +7706,26 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
+    readonly path: "clip set-pitch";
+    readonly wire: "clip.setPitch";
+    readonly domain: "clip";
+    readonly method: "setPitch";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip set-reversed";
+    readonly wire: "clip.setReversed";
+    readonly domain: "clip";
+    readonly method: "setReversed";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
     readonly path: "clip split";
     readonly wire: "clip.split";
     readonly domain: "clip";
@@ -5167,6 +7734,106 @@ export const OPERATIONS: readonly [{
     readonly ungated: false;
     readonly mutating: true;
     readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip stretch";
+    readonly wire: "clip.stretch";
+    readonly domain: "clip";
+    readonly method: "stretch";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip sync-to-project";
+    readonly wire: "clip.syncToProject";
+    readonly domain: "clip";
+    readonly method: "syncToProject";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip warp add-marker";
+    readonly wire: "clip.warp.addMarker";
+    readonly domain: "clip";
+    readonly method: "warpAddMarker";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip warp delete-marker";
+    readonly wire: "clip.warp.deleteMarker";
+    readonly domain: "clip";
+    readonly method: "warpDeleteMarker";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip warp get";
+    readonly wire: "clip.warp.get";
+    readonly domain: "clip";
+    readonly method: "warpGet";
+    readonly capability: "clip.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip warp move-marker";
+    readonly wire: "clip.warp.moveMarker";
+    readonly domain: "clip";
+    readonly method: "warpMoveMarker";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip warp reset-markers";
+    readonly wire: "clip.warp.resetMarkers";
+    readonly domain: "clip";
+    readonly method: "warpResetMarkers";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip warp set";
+    readonly wire: "clip.warp.set";
+    readonly domain: "clip";
+    readonly method: "warpSet";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip warp set-clip-start";
+    readonly wire: "clip.warp.setClipStart";
+    readonly domain: "clip";
+    readonly method: "warpSetClipStart";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "clip warp write";
+    readonly wire: "clip.warp.write";
+    readonly domain: "clip";
+    readonly method: "warpWrite";
+    readonly capability: "clip.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
     readonly takesParams: true;
 }, {
     readonly path: "convert editor-to-global";
@@ -5277,7 +7944,7 @@ export const OPERATIONS: readonly [{
     readonly ungated: false;
     readonly mutating: true;
     readonly fingerprintPrecondition: false;
-    readonly takesParams: false;
+    readonly takesParams: true;
 }, {
     readonly path: "editor status";
     readonly wire: "editor.status";
@@ -5378,6 +8045,7 @@ export const OPERATIONS: readonly [{
     readonly mutating: true;
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
+    readonly entitlement: "membership";
 }, {
     readonly path: "export lrc";
     readonly wire: "export.lrc";
@@ -5398,6 +8066,7 @@ export const OPERATIONS: readonly [{
     readonly mutating: true;
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
+    readonly entitlement: "membership";
 }, {
     readonly path: "export song-template";
     readonly wire: "export.songTemplate";
@@ -5429,6 +8098,7 @@ export const OPERATIONS: readonly [{
     readonly mutating: true;
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
+    readonly entitlement: "membership";
 }, {
     readonly path: "export vocal-sample";
     readonly wire: "export.vocalSample";
@@ -5593,6 +8263,16 @@ export const OPERATIONS: readonly [{
     readonly takesParams: true;
     readonly entitlement: "credits(song-generator)";
 }, {
+    readonly path: "generative inspire-me history delete";
+    readonly wire: "generative.inspireMe.history.delete";
+    readonly domain: "generative";
+    readonly method: "inspireMeHistoryDelete";
+    readonly capability: "generative-history.control";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
     readonly path: "generative inspire-me history get";
     readonly wire: "generative.inspireMe.history.get";
     readonly domain: "generative";
@@ -5644,6 +8324,128 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
+    readonly path: "generative music-enhancer results delete";
+    readonly wire: "generative.musicEnhancer.results.delete";
+    readonly domain: "generative";
+    readonly method: "musicEnhancerResultsDelete";
+    readonly capability: "generative-history.control";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative music-enhancer results list";
+    readonly wire: "generative.musicEnhancer.results.list";
+    readonly domain: "generative";
+    readonly method: "musicEnhancerResultsList";
+    readonly capability: "generative-history.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative music-enhancer results rename";
+    readonly wire: "generative.musicEnhancer.results.rename";
+    readonly domain: "generative";
+    readonly method: "musicEnhancerResultsRename";
+    readonly capability: "generative-history.control";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative music-enhancer sessions delete";
+    readonly wire: "generative.musicEnhancer.sessions.delete";
+    readonly domain: "generative";
+    readonly method: "musicEnhancerSessionsDelete";
+    readonly capability: "generative-history.control";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative music-enhancer sessions list";
+    readonly wire: "generative.musicEnhancer.sessions.list";
+    readonly domain: "generative";
+    readonly method: "musicEnhancerSessionsList";
+    readonly capability: "generative-history.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative music-enhancer sessions rename";
+    readonly wire: "generative.musicEnhancer.sessions.rename";
+    readonly domain: "generative";
+    readonly method: "musicEnhancerSessionsRename";
+    readonly capability: "generative-history.control";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative sound-generator";
+    readonly wire: "generative.soundGenerator";
+    readonly domain: "generative";
+    readonly method: "soundGenerator";
+    readonly capability: "generative.sound-generator";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+    readonly entitlement: "credits(sound-generator)";
+}, {
+    readonly path: "generative sound-generator examples";
+    readonly wire: "generative.soundGenerator.examples";
+    readonly domain: "generative";
+    readonly method: "soundGeneratorExamples";
+    readonly capability: "generative.sound-generator";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative speech-generator";
+    readonly wire: "generative.speechGenerator";
+    readonly domain: "generative";
+    readonly method: "speechGenerator";
+    readonly capability: "generative.speech-generator";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+    readonly entitlement: "credits(speech-generator)";
+}, {
+    readonly path: "generative speech-generator voices list";
+    readonly wire: "generative.speechGenerator.voices.list";
+    readonly domain: "generative";
+    readonly method: "speechGeneratorVoicesList";
+    readonly capability: "generative-voice-library.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative speech-generator voices recent";
+    readonly wire: "generative.speechGenerator.voices.recent";
+    readonly domain: "generative";
+    readonly method: "speechGeneratorVoicesRecent";
+    readonly capability: "generative-voice-library.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "generative speech-generator voices tags";
+    readonly wire: "generative.speechGenerator.voices.tags";
+    readonly domain: "generative";
+    readonly method: "speechGeneratorVoicesTags";
+    readonly capability: "generative-voice-library.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
     readonly path: "generative stem-splitter";
     readonly wire: "generative.stemSplitter";
     readonly domain: "generative";
@@ -5664,6 +8466,7 @@ export const OPERATIONS: readonly [{
     readonly mutating: true;
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
+    readonly entitlement: "membership";
 }, {
     readonly path: "generative voice-changer convert";
     readonly wire: "generative.voiceChanger.convert";
@@ -5733,6 +8536,86 @@ export const OPERATIONS: readonly [{
     readonly ungated: false;
     readonly mutating: true;
     readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "instrumentparam adjust-slide";
+    readonly wire: "instrumentparam.adjustSlide";
+    readonly domain: "instrumentparam";
+    readonly method: "adjustSlide";
+    readonly capability: "instrumentparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "instrumentparam create-slide";
+    readonly wire: "instrumentparam.createSlide";
+    readonly domain: "instrumentparam";
+    readonly method: "createSlide";
+    readonly capability: "instrumentparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "instrumentparam erase";
+    readonly wire: "instrumentparam.erase";
+    readonly domain: "instrumentparam";
+    readonly method: "erase";
+    readonly capability: "instrumentparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "instrumentparam list-lanes";
+    readonly wire: "instrumentparam.listLanes";
+    readonly domain: "instrumentparam";
+    readonly method: "listLanes";
+    readonly capability: "instrumentparam.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "instrumentparam read";
+    readonly wire: "instrumentparam.read";
+    readonly domain: "instrumentparam";
+    readonly method: "read";
+    readonly capability: "instrumentparam.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "instrumentparam remove-slide";
+    readonly wire: "instrumentparam.removeSlide";
+    readonly domain: "instrumentparam";
+    readonly method: "removeSlide";
+    readonly capability: "instrumentparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "instrumentparam slides";
+    readonly wire: "instrumentparam.slides";
+    readonly domain: "instrumentparam";
+    readonly method: "slides";
+    readonly capability: "instrumentparam.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "instrumentparam write";
+    readonly wire: "instrumentparam.write";
+    readonly domain: "instrumentparam";
+    readonly method: "write";
+    readonly capability: "instrumentparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
     readonly takesParams: true;
 }, {
     readonly path: "job cancel";
@@ -6505,6 +9388,16 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
+    readonly path: "track group";
+    readonly wire: "track.group";
+    readonly domain: "track";
+    readonly method: "group";
+    readonly capability: "track.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
     readonly path: "track list";
     readonly wire: "track.list";
     readonly domain: "track";
@@ -6512,6 +9405,16 @@ export const OPERATIONS: readonly [{
     readonly capability: "track.read";
     readonly ungated: false;
     readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "track move";
+    readonly wire: "track.move";
+    readonly domain: "track";
+    readonly method: "move";
+    readonly capability: "track.write";
+    readonly ungated: false;
+    readonly mutating: true;
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
@@ -6569,6 +9472,16 @@ export const OPERATIONS: readonly [{
     readonly wire: "track.setLanguage";
     readonly domain: "track";
     readonly method: "setLanguage";
+    readonly capability: "track.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "track ungroup";
+    readonly wire: "track.ungroup";
+    readonly domain: "track";
+    readonly method: "ungroup";
     readonly capability: "track.write";
     readonly ungated: false;
     readonly mutating: true;
@@ -6745,9 +9658,79 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
-    readonly path: "vocalparam set-voicing";
-    readonly wire: "vocalparam.setVoicing";
+    readonly path: "vocalparam write";
+    readonly wire: "vocalparam.write";
     readonly domain: "vocalparam";
+    readonly method: "write";
+    readonly capability: "vocalparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "vocalpitch carbon-copy";
+    readonly wire: "vocalpitch.carbonCopy";
+    readonly domain: "vocalpitch";
+    readonly method: "carbonCopy";
+    readonly capability: "vocalparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "vocalpitch erase";
+    readonly wire: "vocalpitch.erase";
+    readonly domain: "vocalpitch";
+    readonly method: "erase";
+    readonly capability: "vocalparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "vocalpitch modulate";
+    readonly wire: "vocalpitch.modulate";
+    readonly domain: "vocalpitch";
+    readonly method: "modulate";
+    readonly capability: "vocalparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "vocalpitch read";
+    readonly wire: "vocalpitch.read";
+    readonly domain: "vocalpitch";
+    readonly method: "read";
+    readonly capability: "vocalparam.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "vocalpitch remove-vibrato";
+    readonly wire: "vocalpitch.removeVibrato";
+    readonly domain: "vocalpitch";
+    readonly method: "removeVibrato";
+    readonly capability: "vocalparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "vocalpitch set-vibrato";
+    readonly wire: "vocalpitch.setVibrato";
+    readonly domain: "vocalpitch";
+    readonly method: "setVibrato";
+    readonly capability: "vocalparam.write";
+    readonly ungated: false;
+    readonly mutating: true;
+    readonly fingerprintPrecondition: true;
+    readonly takesParams: true;
+}, {
+    readonly path: "vocalpitch set-voicing";
+    readonly wire: "vocalpitch.setVoicing";
+    readonly domain: "vocalpitch";
     readonly method: "setVoicing";
     readonly capability: "vocalparam.write";
     readonly ungated: false;
@@ -6755,9 +9738,19 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: true;
     readonly takesParams: true;
 }, {
-    readonly path: "vocalparam voicing";
-    readonly wire: "vocalparam.voicing";
-    readonly domain: "vocalparam";
+    readonly path: "vocalpitch vibrato";
+    readonly wire: "vocalpitch.vibrato";
+    readonly domain: "vocalpitch";
+    readonly method: "vibrato";
+    readonly capability: "vocalparam.read";
+    readonly ungated: false;
+    readonly mutating: false;
+    readonly fingerprintPrecondition: false;
+    readonly takesParams: true;
+}, {
+    readonly path: "vocalpitch voicing";
+    readonly wire: "vocalpitch.voicing";
+    readonly domain: "vocalpitch";
     readonly method: "voicing";
     readonly capability: "vocalparam.read";
     readonly ungated: false;
@@ -6765,9 +9758,9 @@ export const OPERATIONS: readonly [{
     readonly fingerprintPrecondition: false;
     readonly takesParams: true;
 }, {
-    readonly path: "vocalparam write";
-    readonly wire: "vocalparam.write";
-    readonly domain: "vocalparam";
+    readonly path: "vocalpitch write";
+    readonly wire: "vocalpitch.write";
+    readonly domain: "vocalpitch";
     readonly method: "write";
     readonly capability: "vocalparam.write";
     readonly ungated: false;
@@ -7109,12 +10102,12 @@ export type ProfileName = keyof typeof PROFILES;
 
 // @public
 export const PROFILES: {
-    readonly 'surface.cli-mcp': readonly ["audioplugin.control", "audioplugin.read", "audioplugin.write", "canvas.read", "caret.read", "caret.write", "chord.read", "chord.write", "clip.read", "clip.write", "device.read", "device.write", "editor.read", "editor.write", "export.invoke", "generative-history.read", "generative.add-a-layer", "generative.inspire-me", "generative.music-enhancer", "generative.stem-splitter", "generative.vocal-to-midi", "generative.voice-changer", "history.control", "history.read", "import.invoke", "job.control", "job.read", "lyric.read", "lyric.write", "midiparam.read", "midiparam.write", "note.read", "note.write", "project.lifecycle", "project.read", "recording.control", "selection.read", "selection.write", "soundsource.read", "soundsource.write", "tempo.analyze", "tempo.applyV2", "tempo.read", "tempo.write", "timesig.read", "timesig.write", "track.audition", "track.read", "track.write", "transport.control", "transport.state", "ui.control", "ui.state", "vocalparam.read", "vocalparam.write", "voice.read", "voice.write"];
+    readonly 'surface.cli-mcp': readonly ["app.state", "audioplugin.control", "audioplugin.read", "audioplugin.write", "automation.read", "automation.write", "canvas.read", "caret.read", "caret.write", "chord.read", "chord.write", "clip.read", "clip.write", "device.read", "device.write", "editor.read", "editor.write", "export.invoke", "generative-history.control", "generative-history.read", "generative-voice-library.read", "generative.add-a-layer", "generative.inspire-me", "generative.music-enhancer", "generative.sound-generator", "generative.speech-generator", "generative.stem-splitter", "generative.vocal-to-midi", "generative.voice-changer", "history.control", "history.read", "import.invoke", "instrumentparam.read", "instrumentparam.write", "job.control", "job.read", "lyric.read", "lyric.write", "midiparam.read", "midiparam.write", "note.read", "note.write", "project.lifecycle", "project.read", "recording.control", "selection.read", "selection.write", "soundsource.read", "soundsource.write", "tempo.analyze", "tempo.applyV2", "tempo.read", "tempo.write", "timesig.read", "timesig.write", "track.audition", "track.read", "track.write", "transport.control", "transport.state", "ui.control", "ui.state", "vocalparam.read", "vocalparam.write", "voice.read", "voice.write"];
     readonly 'surface.extension-sdk': readonly ["canvas.read", "session.handshake", "session.move", "session.ping", "session.shutdown", "workflow.dev", "workflow.ui"];
     readonly 'transport.v1': readonly ["transport.control"];
     readonly 'ui.v1': readonly ["workflow.ui"];
     readonly 'timeline.tempo.v1': readonly ["tempo.analyze", "tempo.applyV2", "tempo.read", "tempo.write"];
-    readonly 'generative.all.v1': readonly ["generative.add-a-layer", "generative.inspire-me", "generative.music-enhancer", "generative.stem-splitter", "generative.vocal-to-midi", "generative.voice-changer"];
+    readonly 'generative.all.v1': readonly ["generative-voice-library.read", "generative.add-a-layer", "generative.inspire-me", "generative.music-enhancer", "generative.sound-generator", "generative.speech-generator", "generative.stem-splitter", "generative.vocal-to-midi", "generative.voice-changer"];
 };
 
 // @public
@@ -7266,6 +10259,16 @@ export const PROTOCOL_VERSION = 2;
 // @public
 export const PUBLIC_SURFACE: {
     readonly operations: readonly [{
+        readonly path: "app awaiting-user";
+        readonly wire: "app.awaitingUser";
+        readonly domain: "app";
+        readonly method: "awaitingUser";
+        readonly capability: "app.state";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: false;
+    }, {
         readonly path: "audio-plugin apply-preset";
         readonly wire: "audioPlugin.applyPreset";
         readonly domain: "audio-plugin";
@@ -7546,6 +10549,26 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
+        readonly path: "audio-plugin sidechain set";
+        readonly wire: "audioPlugin.sidechain.set";
+        readonly domain: "audio-plugin";
+        readonly method: "sidechainSet";
+        readonly capability: "audioplugin.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "audio-plugin sidechain sources";
+        readonly wire: "audioPlugin.sidechain.sources";
+        readonly domain: "audio-plugin";
+        readonly method: "sidechainSources";
+        readonly capability: "audioplugin.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
         readonly path: "audio-plugin slots";
         readonly wire: "audioPlugin.slots";
         readonly domain: "audio-plugin";
@@ -7554,6 +10577,136 @@ export const PUBLIC_SURFACE: {
         readonly ungated: false;
         readonly mutating: false;
         readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation batch";
+        readonly wire: "automation.batch";
+        readonly domain: "automation";
+        readonly method: "batch";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation clear";
+        readonly wire: "automation.clear";
+        readonly domain: "automation";
+        readonly method: "clear";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation copy";
+        readonly wire: "automation.copy";
+        readonly domain: "automation";
+        readonly method: "copy";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation list";
+        readonly wire: "automation.list";
+        readonly domain: "automation";
+        readonly method: "list";
+        readonly capability: "automation.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation offset";
+        readonly wire: "automation.offset";
+        readonly domain: "automation";
+        readonly method: "offset";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation ramp";
+        readonly wire: "automation.ramp";
+        readonly domain: "automation";
+        readonly method: "ramp";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation re-enable";
+        readonly wire: "automation.reEnable";
+        readonly domain: "automation";
+        readonly method: "reEnable";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation read";
+        readonly wire: "automation.read";
+        readonly domain: "automation";
+        readonly method: "read";
+        readonly capability: "automation.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation remove-point";
+        readonly wire: "automation.removePoint";
+        readonly domain: "automation";
+        readonly method: "removePoint";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation set-point";
+        readonly wire: "automation.setPoint";
+        readonly domain: "automation";
+        readonly method: "setPoint";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation targets";
+        readonly wire: "automation.targets";
+        readonly domain: "automation";
+        readonly method: "targets";
+        readonly capability: "automation.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation value";
+        readonly wire: "automation.value";
+        readonly domain: "automation";
+        readonly method: "value";
+        readonly capability: "automation.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "automation write";
+        readonly wire: "automation.write";
+        readonly domain: "automation";
+        readonly method: "write";
+        readonly capability: "automation.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
         readonly takesParams: true;
     }, {
         readonly path: "blend add";
@@ -7936,6 +11089,16 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
+        readonly path: "clip normalize";
+        readonly wire: "clip.normalize";
+        readonly domain: "clip";
+        readonly method: "normalize";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
         readonly path: "clip note-content";
         readonly wire: "clip.noteContent";
         readonly domain: "clip";
@@ -7986,6 +11149,16 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
+        readonly path: "clip set-analyzed-bpm";
+        readonly wire: "clip.setAnalyzedBpm";
+        readonly domain: "clip";
+        readonly method: "setAnalyzedBpm";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
         readonly path: "clip set-enabled";
         readonly wire: "clip.setEnabled";
         readonly domain: "clip";
@@ -8000,6 +11173,16 @@ export const PUBLIC_SURFACE: {
         readonly wire: "clip.setFades";
         readonly domain: "clip";
         readonly method: "setFades";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip set-formant";
+        readonly wire: "clip.setFormant";
+        readonly domain: "clip";
+        readonly method: "setFormant";
         readonly capability: "clip.write";
         readonly ungated: false;
         readonly mutating: true;
@@ -8026,6 +11209,26 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
+        readonly path: "clip set-pitch";
+        readonly wire: "clip.setPitch";
+        readonly domain: "clip";
+        readonly method: "setPitch";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip set-reversed";
+        readonly wire: "clip.setReversed";
+        readonly domain: "clip";
+        readonly method: "setReversed";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
         readonly path: "clip split";
         readonly wire: "clip.split";
         readonly domain: "clip";
@@ -8034,6 +11237,106 @@ export const PUBLIC_SURFACE: {
         readonly ungated: false;
         readonly mutating: true;
         readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip stretch";
+        readonly wire: "clip.stretch";
+        readonly domain: "clip";
+        readonly method: "stretch";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip sync-to-project";
+        readonly wire: "clip.syncToProject";
+        readonly domain: "clip";
+        readonly method: "syncToProject";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip warp add-marker";
+        readonly wire: "clip.warp.addMarker";
+        readonly domain: "clip";
+        readonly method: "warpAddMarker";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip warp delete-marker";
+        readonly wire: "clip.warp.deleteMarker";
+        readonly domain: "clip";
+        readonly method: "warpDeleteMarker";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip warp get";
+        readonly wire: "clip.warp.get";
+        readonly domain: "clip";
+        readonly method: "warpGet";
+        readonly capability: "clip.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip warp move-marker";
+        readonly wire: "clip.warp.moveMarker";
+        readonly domain: "clip";
+        readonly method: "warpMoveMarker";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip warp reset-markers";
+        readonly wire: "clip.warp.resetMarkers";
+        readonly domain: "clip";
+        readonly method: "warpResetMarkers";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip warp set";
+        readonly wire: "clip.warp.set";
+        readonly domain: "clip";
+        readonly method: "warpSet";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip warp set-clip-start";
+        readonly wire: "clip.warp.setClipStart";
+        readonly domain: "clip";
+        readonly method: "warpSetClipStart";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "clip warp write";
+        readonly wire: "clip.warp.write";
+        readonly domain: "clip";
+        readonly method: "warpWrite";
+        readonly capability: "clip.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
         readonly takesParams: true;
     }, {
         readonly path: "convert editor-to-global";
@@ -8144,7 +11447,7 @@ export const PUBLIC_SURFACE: {
         readonly ungated: false;
         readonly mutating: true;
         readonly fingerprintPrecondition: false;
-        readonly takesParams: false;
+        readonly takesParams: true;
     }, {
         readonly path: "editor status";
         readonly wire: "editor.status";
@@ -8245,6 +11548,7 @@ export const PUBLIC_SURFACE: {
         readonly mutating: true;
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
+        readonly entitlement: "membership";
     }, {
         readonly path: "export lrc";
         readonly wire: "export.lrc";
@@ -8265,6 +11569,7 @@ export const PUBLIC_SURFACE: {
         readonly mutating: true;
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
+        readonly entitlement: "membership";
     }, {
         readonly path: "export song-template";
         readonly wire: "export.songTemplate";
@@ -8296,6 +11601,7 @@ export const PUBLIC_SURFACE: {
         readonly mutating: true;
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
+        readonly entitlement: "membership";
     }, {
         readonly path: "export vocal-sample";
         readonly wire: "export.vocalSample";
@@ -8460,6 +11766,16 @@ export const PUBLIC_SURFACE: {
         readonly takesParams: true;
         readonly entitlement: "credits(song-generator)";
     }, {
+        readonly path: "generative inspire-me history delete";
+        readonly wire: "generative.inspireMe.history.delete";
+        readonly domain: "generative";
+        readonly method: "inspireMeHistoryDelete";
+        readonly capability: "generative-history.control";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
         readonly path: "generative inspire-me history get";
         readonly wire: "generative.inspireMe.history.get";
         readonly domain: "generative";
@@ -8511,6 +11827,128 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
+        readonly path: "generative music-enhancer results delete";
+        readonly wire: "generative.musicEnhancer.results.delete";
+        readonly domain: "generative";
+        readonly method: "musicEnhancerResultsDelete";
+        readonly capability: "generative-history.control";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative music-enhancer results list";
+        readonly wire: "generative.musicEnhancer.results.list";
+        readonly domain: "generative";
+        readonly method: "musicEnhancerResultsList";
+        readonly capability: "generative-history.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative music-enhancer results rename";
+        readonly wire: "generative.musicEnhancer.results.rename";
+        readonly domain: "generative";
+        readonly method: "musicEnhancerResultsRename";
+        readonly capability: "generative-history.control";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative music-enhancer sessions delete";
+        readonly wire: "generative.musicEnhancer.sessions.delete";
+        readonly domain: "generative";
+        readonly method: "musicEnhancerSessionsDelete";
+        readonly capability: "generative-history.control";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative music-enhancer sessions list";
+        readonly wire: "generative.musicEnhancer.sessions.list";
+        readonly domain: "generative";
+        readonly method: "musicEnhancerSessionsList";
+        readonly capability: "generative-history.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative music-enhancer sessions rename";
+        readonly wire: "generative.musicEnhancer.sessions.rename";
+        readonly domain: "generative";
+        readonly method: "musicEnhancerSessionsRename";
+        readonly capability: "generative-history.control";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative sound-generator";
+        readonly wire: "generative.soundGenerator";
+        readonly domain: "generative";
+        readonly method: "soundGenerator";
+        readonly capability: "generative.sound-generator";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+        readonly entitlement: "credits(sound-generator)";
+    }, {
+        readonly path: "generative sound-generator examples";
+        readonly wire: "generative.soundGenerator.examples";
+        readonly domain: "generative";
+        readonly method: "soundGeneratorExamples";
+        readonly capability: "generative.sound-generator";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative speech-generator";
+        readonly wire: "generative.speechGenerator";
+        readonly domain: "generative";
+        readonly method: "speechGenerator";
+        readonly capability: "generative.speech-generator";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+        readonly entitlement: "credits(speech-generator)";
+    }, {
+        readonly path: "generative speech-generator voices list";
+        readonly wire: "generative.speechGenerator.voices.list";
+        readonly domain: "generative";
+        readonly method: "speechGeneratorVoicesList";
+        readonly capability: "generative-voice-library.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative speech-generator voices recent";
+        readonly wire: "generative.speechGenerator.voices.recent";
+        readonly domain: "generative";
+        readonly method: "speechGeneratorVoicesRecent";
+        readonly capability: "generative-voice-library.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "generative speech-generator voices tags";
+        readonly wire: "generative.speechGenerator.voices.tags";
+        readonly domain: "generative";
+        readonly method: "speechGeneratorVoicesTags";
+        readonly capability: "generative-voice-library.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
         readonly path: "generative stem-splitter";
         readonly wire: "generative.stemSplitter";
         readonly domain: "generative";
@@ -8531,6 +11969,7 @@ export const PUBLIC_SURFACE: {
         readonly mutating: true;
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
+        readonly entitlement: "membership";
     }, {
         readonly path: "generative voice-changer convert";
         readonly wire: "generative.voiceChanger.convert";
@@ -8600,6 +12039,86 @@ export const PUBLIC_SURFACE: {
         readonly ungated: false;
         readonly mutating: true;
         readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "instrumentparam adjust-slide";
+        readonly wire: "instrumentparam.adjustSlide";
+        readonly domain: "instrumentparam";
+        readonly method: "adjustSlide";
+        readonly capability: "instrumentparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "instrumentparam create-slide";
+        readonly wire: "instrumentparam.createSlide";
+        readonly domain: "instrumentparam";
+        readonly method: "createSlide";
+        readonly capability: "instrumentparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "instrumentparam erase";
+        readonly wire: "instrumentparam.erase";
+        readonly domain: "instrumentparam";
+        readonly method: "erase";
+        readonly capability: "instrumentparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "instrumentparam list-lanes";
+        readonly wire: "instrumentparam.listLanes";
+        readonly domain: "instrumentparam";
+        readonly method: "listLanes";
+        readonly capability: "instrumentparam.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "instrumentparam read";
+        readonly wire: "instrumentparam.read";
+        readonly domain: "instrumentparam";
+        readonly method: "read";
+        readonly capability: "instrumentparam.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "instrumentparam remove-slide";
+        readonly wire: "instrumentparam.removeSlide";
+        readonly domain: "instrumentparam";
+        readonly method: "removeSlide";
+        readonly capability: "instrumentparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "instrumentparam slides";
+        readonly wire: "instrumentparam.slides";
+        readonly domain: "instrumentparam";
+        readonly method: "slides";
+        readonly capability: "instrumentparam.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "instrumentparam write";
+        readonly wire: "instrumentparam.write";
+        readonly domain: "instrumentparam";
+        readonly method: "write";
+        readonly capability: "instrumentparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
         readonly takesParams: true;
     }, {
         readonly path: "job cancel";
@@ -9372,6 +12891,16 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
+        readonly path: "track group";
+        readonly wire: "track.group";
+        readonly domain: "track";
+        readonly method: "group";
+        readonly capability: "track.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
         readonly path: "track list";
         readonly wire: "track.list";
         readonly domain: "track";
@@ -9379,6 +12908,16 @@ export const PUBLIC_SURFACE: {
         readonly capability: "track.read";
         readonly ungated: false;
         readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "track move";
+        readonly wire: "track.move";
+        readonly domain: "track";
+        readonly method: "move";
+        readonly capability: "track.write";
+        readonly ungated: false;
+        readonly mutating: true;
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
@@ -9436,6 +12975,16 @@ export const PUBLIC_SURFACE: {
         readonly wire: "track.setLanguage";
         readonly domain: "track";
         readonly method: "setLanguage";
+        readonly capability: "track.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "track ungroup";
+        readonly wire: "track.ungroup";
+        readonly domain: "track";
+        readonly method: "ungroup";
         readonly capability: "track.write";
         readonly ungated: false;
         readonly mutating: true;
@@ -9612,9 +13161,79 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
-        readonly path: "vocalparam set-voicing";
-        readonly wire: "vocalparam.setVoicing";
+        readonly path: "vocalparam write";
+        readonly wire: "vocalparam.write";
         readonly domain: "vocalparam";
+        readonly method: "write";
+        readonly capability: "vocalparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "vocalpitch carbon-copy";
+        readonly wire: "vocalpitch.carbonCopy";
+        readonly domain: "vocalpitch";
+        readonly method: "carbonCopy";
+        readonly capability: "vocalparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "vocalpitch erase";
+        readonly wire: "vocalpitch.erase";
+        readonly domain: "vocalpitch";
+        readonly method: "erase";
+        readonly capability: "vocalparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "vocalpitch modulate";
+        readonly wire: "vocalpitch.modulate";
+        readonly domain: "vocalpitch";
+        readonly method: "modulate";
+        readonly capability: "vocalparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "vocalpitch read";
+        readonly wire: "vocalpitch.read";
+        readonly domain: "vocalpitch";
+        readonly method: "read";
+        readonly capability: "vocalparam.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "vocalpitch remove-vibrato";
+        readonly wire: "vocalpitch.removeVibrato";
+        readonly domain: "vocalpitch";
+        readonly method: "removeVibrato";
+        readonly capability: "vocalparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "vocalpitch set-vibrato";
+        readonly wire: "vocalpitch.setVibrato";
+        readonly domain: "vocalpitch";
+        readonly method: "setVibrato";
+        readonly capability: "vocalparam.write";
+        readonly ungated: false;
+        readonly mutating: true;
+        readonly fingerprintPrecondition: true;
+        readonly takesParams: true;
+    }, {
+        readonly path: "vocalpitch set-voicing";
+        readonly wire: "vocalpitch.setVoicing";
+        readonly domain: "vocalpitch";
         readonly method: "setVoicing";
         readonly capability: "vocalparam.write";
         readonly ungated: false;
@@ -9622,9 +13241,19 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: true;
         readonly takesParams: true;
     }, {
-        readonly path: "vocalparam voicing";
-        readonly wire: "vocalparam.voicing";
-        readonly domain: "vocalparam";
+        readonly path: "vocalpitch vibrato";
+        readonly wire: "vocalpitch.vibrato";
+        readonly domain: "vocalpitch";
+        readonly method: "vibrato";
+        readonly capability: "vocalparam.read";
+        readonly ungated: false;
+        readonly mutating: false;
+        readonly fingerprintPrecondition: false;
+        readonly takesParams: true;
+    }, {
+        readonly path: "vocalpitch voicing";
+        readonly wire: "vocalpitch.voicing";
+        readonly domain: "vocalpitch";
         readonly method: "voicing";
         readonly capability: "vocalparam.read";
         readonly ungated: false;
@@ -9632,9 +13261,9 @@ export const PUBLIC_SURFACE: {
         readonly fingerprintPrecondition: false;
         readonly takesParams: true;
     }, {
-        readonly path: "vocalparam write";
-        readonly wire: "vocalparam.write";
-        readonly domain: "vocalparam";
+        readonly path: "vocalpitch write";
+        readonly wire: "vocalpitch.write";
+        readonly domain: "vocalpitch";
         readonly method: "write";
         readonly capability: "vocalparam.write";
         readonly ungated: false;
@@ -9728,8 +13357,9 @@ export const PUBLIC_SURFACE: {
         readonly method: "onChanged";
         readonly capability: "ui.state";
     }];
-    readonly tokens: readonly ["audioplugin.control", "audioplugin.read", "audioplugin.write", "canvas.read", "caret.read", "caret.write", "chord.read", "chord.write", "clip.read", "clip.write", "device.read", "device.write", "editor.read", "editor.write", "export.invoke", "generative-history.read", "generative.add-a-layer", "generative.inspire-me", "generative.music-enhancer", "generative.stem-splitter", "generative.vocal-to-midi", "generative.voice-changer", "history.control", "history.read", "import.invoke", "job.control", "job.read", "lyric.read", "lyric.write", "midiparam.read", "midiparam.write", "note.read", "note.write", "project.lifecycle", "project.read", "recording.control", "selection.read", "selection.write", "session.handshake", "session.move", "session.ping", "session.shutdown", "soundsource.read", "soundsource.write", "tempo.analyze", "tempo.applyV2", "tempo.read", "tempo.write", "timesig.read", "timesig.write", "track.audition", "track.read", "track.write", "transport.control", "transport.state", "ui.control", "ui.state", "vocalparam.read", "vocalparam.write", "voice.read", "voice.write", "workflow.dev", "workflow.ui"];
+    readonly tokens: readonly ["app.state", "audioplugin.control", "audioplugin.read", "audioplugin.write", "automation.read", "automation.write", "canvas.read", "caret.read", "caret.write", "chord.read", "chord.write", "clip.read", "clip.write", "device.read", "device.write", "editor.read", "editor.write", "export.invoke", "generative-history.control", "generative-history.read", "generative-voice-library.read", "generative.add-a-layer", "generative.inspire-me", "generative.music-enhancer", "generative.sound-generator", "generative.speech-generator", "generative.stem-splitter", "generative.vocal-to-midi", "generative.voice-changer", "history.control", "history.read", "import.invoke", "instrumentparam.read", "instrumentparam.write", "job.control", "job.read", "lyric.read", "lyric.write", "midiparam.read", "midiparam.write", "note.read", "note.write", "project.lifecycle", "project.read", "recording.control", "selection.read", "selection.write", "session.handshake", "session.move", "session.ping", "session.shutdown", "soundsource.read", "soundsource.write", "tempo.analyze", "tempo.applyV2", "tempo.read", "tempo.write", "timesig.read", "timesig.write", "track.audition", "track.read", "track.write", "transport.control", "transport.state", "ui.control", "ui.state", "vocalparam.read", "vocalparam.write", "voice.read", "voice.write", "workflow.dev", "workflow.ui"];
     readonly requiredTokens: {
+        readonly 'app awaiting-user': "app.state";
         readonly 'audio-plugin apply-preset': "audioplugin.write";
         readonly 'audio-plugin editor capture': "audioplugin.read";
         readonly 'audio-plugin editor click': "audioplugin.control";
@@ -9758,7 +13388,22 @@ export const PUBLIC_SURFACE: {
         readonly 'audio-plugin set': "audioplugin.write";
         readonly 'audio-plugin set-param': "audioplugin.write";
         readonly 'audio-plugin set-state': "audioplugin.write";
+        readonly 'audio-plugin sidechain set': "audioplugin.write";
+        readonly 'audio-plugin sidechain sources': "audioplugin.read";
         readonly 'audio-plugin slots': "audioplugin.read";
+        readonly 'automation batch': "automation.write";
+        readonly 'automation clear': "automation.write";
+        readonly 'automation copy': "automation.write";
+        readonly 'automation list': "automation.read";
+        readonly 'automation offset': "automation.write";
+        readonly 'automation ramp': "automation.write";
+        readonly 'automation re-enable': "automation.write";
+        readonly 'automation read': "automation.read";
+        readonly 'automation remove-point': "automation.write";
+        readonly 'automation set-point': "automation.write";
+        readonly 'automation targets': "automation.read";
+        readonly 'automation value': "automation.read";
+        readonly 'automation write': "automation.write";
         readonly 'blend add': "voice.write";
         readonly 'blend create': "voice.write";
         readonly 'blend delete': "voice.write";
@@ -9797,16 +13442,31 @@ export const PUBLIC_SURFACE: {
         readonly 'clip list': "clip.read";
         readonly 'clip lyrics': "clip.read";
         readonly 'clip move': "clip.write";
+        readonly 'clip normalize': "clip.write";
         readonly 'clip note-content': "clip.read";
         readonly 'clip reattach-audio': "clip.write";
         readonly 'clip replace-content': "clip.write";
         readonly 'clip resize': "clip.write";
         readonly 'clip set': "clip.write";
+        readonly 'clip set-analyzed-bpm': "clip.write";
         readonly 'clip set-enabled': "clip.write";
         readonly 'clip set-fades': "clip.write";
+        readonly 'clip set-formant': "clip.write";
         readonly 'clip set-gain': "clip.write";
         readonly 'clip set-muted': "clip.write";
+        readonly 'clip set-pitch': "clip.write";
+        readonly 'clip set-reversed': "clip.write";
         readonly 'clip split': "clip.write";
+        readonly 'clip stretch': "clip.write";
+        readonly 'clip sync-to-project': "clip.write";
+        readonly 'clip warp add-marker': "clip.write";
+        readonly 'clip warp delete-marker': "clip.write";
+        readonly 'clip warp get': "clip.read";
+        readonly 'clip warp move-marker': "clip.write";
+        readonly 'clip warp reset-markers': "clip.write";
+        readonly 'clip warp set': "clip.write";
+        readonly 'clip warp set-clip-start': "clip.write";
+        readonly 'clip warp write': "clip.write";
         readonly 'device current': "device.read";
         readonly 'device list': "device.read";
         readonly 'device set-audio': "device.write";
@@ -9843,11 +13503,24 @@ export const PUBLIC_SURFACE: {
         readonly 'fx set-room': "audioplugin.write";
         readonly 'generative add-a-layer': "generative.add-a-layer";
         readonly 'generative inspire-me': "generative.inspire-me";
+        readonly 'generative inspire-me history delete': "generative-history.control";
         readonly 'generative inspire-me history get': "generative-history.read";
         readonly 'generative inspire-me history list': "generative-history.read";
         readonly 'generative music-enhancer': "generative.music-enhancer";
         readonly 'generative music-enhancer history get': "generative-history.read";
         readonly 'generative music-enhancer history list': "generative-history.read";
+        readonly 'generative music-enhancer results delete': "generative-history.control";
+        readonly 'generative music-enhancer results list': "generative-history.read";
+        readonly 'generative music-enhancer results rename': "generative-history.control";
+        readonly 'generative music-enhancer sessions delete': "generative-history.control";
+        readonly 'generative music-enhancer sessions list': "generative-history.read";
+        readonly 'generative music-enhancer sessions rename': "generative-history.control";
+        readonly 'generative sound-generator': "generative.sound-generator";
+        readonly 'generative sound-generator examples': "generative.sound-generator";
+        readonly 'generative speech-generator': "generative.speech-generator";
+        readonly 'generative speech-generator voices list': "generative-voice-library.read";
+        readonly 'generative speech-generator voices recent': "generative-voice-library.read";
+        readonly 'generative speech-generator voices tags': "generative-voice-library.read";
         readonly 'generative stem-splitter': "generative.stem-splitter";
         readonly 'generative vocal-to-midi': "generative.vocal-to-midi";
         readonly 'generative voice-changer convert': "generative.voice-changer";
@@ -9857,6 +13530,14 @@ export const PUBLIC_SURFACE: {
         readonly 'history undo': "history.control";
         readonly 'import file': "import.invoke";
         readonly 'instrument set': "soundsource.write";
+        readonly 'instrumentparam adjust-slide': "instrumentparam.write";
+        readonly 'instrumentparam create-slide': "instrumentparam.write";
+        readonly 'instrumentparam erase': "instrumentparam.write";
+        readonly 'instrumentparam list-lanes': "instrumentparam.read";
+        readonly 'instrumentparam read': "instrumentparam.read";
+        readonly 'instrumentparam remove-slide': "instrumentparam.write";
+        readonly 'instrumentparam slides': "instrumentparam.read";
+        readonly 'instrumentparam write': "instrumentparam.write";
         readonly 'job cancel': "job.control";
         readonly 'job discard-result': "job.control";
         readonly 'job download': "job.control";
@@ -9934,13 +13615,16 @@ export const PUBLIC_SURFACE: {
         readonly 'track delete': "track.write";
         readonly 'track duplicate': "track.write";
         readonly 'track get': "track.read";
+        readonly 'track group': "track.write";
         readonly 'track list': "track.read";
+        readonly 'track move': "track.write";
         readonly 'track rename': "track.write";
         readonly 'track reorder': "track.write";
         readonly 'track resolve': "track.read";
         readonly 'track set': "track.write";
         readonly 'track set-input': "track.write";
         readonly 'track set-language': "track.write";
+        readonly 'track ungroup': "track.write";
         readonly 'transport loop': "transport.state";
         readonly 'transport metronome': "transport.control";
         readonly 'transport play': "transport.control";
@@ -9958,9 +13642,17 @@ export const PUBLIC_SURFACE: {
         readonly 'ui show-window': "ui.control";
         readonly 'vocalparam layers': "vocalparam.read";
         readonly 'vocalparam read': "vocalparam.read";
-        readonly 'vocalparam set-voicing': "vocalparam.write";
-        readonly 'vocalparam voicing': "vocalparam.read";
         readonly 'vocalparam write': "vocalparam.write";
+        readonly 'vocalpitch carbon-copy': "vocalparam.write";
+        readonly 'vocalpitch erase': "vocalparam.write";
+        readonly 'vocalpitch modulate': "vocalparam.write";
+        readonly 'vocalpitch read': "vocalparam.read";
+        readonly 'vocalpitch remove-vibrato': "vocalparam.write";
+        readonly 'vocalpitch set-vibrato': "vocalparam.write";
+        readonly 'vocalpitch set-voicing': "vocalparam.write";
+        readonly 'vocalpitch vibrato': "vocalparam.read";
+        readonly 'vocalpitch voicing': "vocalparam.read";
+        readonly 'vocalpitch write': "vocalparam.write";
         readonly 'voice collect': "voice.write";
         readonly 'voice community': "voice.read";
         readonly 'voice seeds': "voice.read";
@@ -10006,7 +13698,11 @@ export const PUBLIC_SURFACE: {
 // @public
 export interface PublicBindings {
     // (undocumented)
+    readonly app: AppOperations;
+    // (undocumented)
     readonly audioPlugin: AudioPluginOperations;
+    // (undocumented)
+    readonly automation: AutomationOperations;
     // (undocumented)
     readonly blend: BlendOperations;
     // (undocumented)
@@ -10042,6 +13738,8 @@ export interface PublicBindings {
     // (undocumented)
     readonly instrument: InstrumentOperations;
     // (undocumented)
+    readonly instrumentparam: InstrumentparamOperations;
+    // (undocumented)
     readonly job: JobOperations;
     // (undocumented)
     readonly lyric: LyricOperations;
@@ -10071,6 +13769,8 @@ export interface PublicBindings {
     readonly ui: UiOperations;
     // (undocumented)
     readonly vocalparam: VocalparamOperations;
+    // (undocumented)
+    readonly vocalpitch: VocalpitchOperations;
     // (undocumented)
     readonly voice: VoiceOperations;
 }
@@ -10133,6 +13833,7 @@ export interface RequestOptions {
 
 // @public
 export const REQUIRED_TOKENS: {
+    readonly 'app awaiting-user': "app.state";
     readonly 'audio-plugin apply-preset': "audioplugin.write";
     readonly 'audio-plugin editor capture': "audioplugin.read";
     readonly 'audio-plugin editor click': "audioplugin.control";
@@ -10161,7 +13862,22 @@ export const REQUIRED_TOKENS: {
     readonly 'audio-plugin set': "audioplugin.write";
     readonly 'audio-plugin set-param': "audioplugin.write";
     readonly 'audio-plugin set-state': "audioplugin.write";
+    readonly 'audio-plugin sidechain set': "audioplugin.write";
+    readonly 'audio-plugin sidechain sources': "audioplugin.read";
     readonly 'audio-plugin slots': "audioplugin.read";
+    readonly 'automation batch': "automation.write";
+    readonly 'automation clear': "automation.write";
+    readonly 'automation copy': "automation.write";
+    readonly 'automation list': "automation.read";
+    readonly 'automation offset': "automation.write";
+    readonly 'automation ramp': "automation.write";
+    readonly 'automation re-enable': "automation.write";
+    readonly 'automation read': "automation.read";
+    readonly 'automation remove-point': "automation.write";
+    readonly 'automation set-point': "automation.write";
+    readonly 'automation targets': "automation.read";
+    readonly 'automation value': "automation.read";
+    readonly 'automation write': "automation.write";
     readonly 'blend add': "voice.write";
     readonly 'blend create': "voice.write";
     readonly 'blend delete': "voice.write";
@@ -10200,16 +13916,31 @@ export const REQUIRED_TOKENS: {
     readonly 'clip list': "clip.read";
     readonly 'clip lyrics': "clip.read";
     readonly 'clip move': "clip.write";
+    readonly 'clip normalize': "clip.write";
     readonly 'clip note-content': "clip.read";
     readonly 'clip reattach-audio': "clip.write";
     readonly 'clip replace-content': "clip.write";
     readonly 'clip resize': "clip.write";
     readonly 'clip set': "clip.write";
+    readonly 'clip set-analyzed-bpm': "clip.write";
     readonly 'clip set-enabled': "clip.write";
     readonly 'clip set-fades': "clip.write";
+    readonly 'clip set-formant': "clip.write";
     readonly 'clip set-gain': "clip.write";
     readonly 'clip set-muted': "clip.write";
+    readonly 'clip set-pitch': "clip.write";
+    readonly 'clip set-reversed': "clip.write";
     readonly 'clip split': "clip.write";
+    readonly 'clip stretch': "clip.write";
+    readonly 'clip sync-to-project': "clip.write";
+    readonly 'clip warp add-marker': "clip.write";
+    readonly 'clip warp delete-marker': "clip.write";
+    readonly 'clip warp get': "clip.read";
+    readonly 'clip warp move-marker': "clip.write";
+    readonly 'clip warp reset-markers': "clip.write";
+    readonly 'clip warp set': "clip.write";
+    readonly 'clip warp set-clip-start': "clip.write";
+    readonly 'clip warp write': "clip.write";
     readonly 'device current': "device.read";
     readonly 'device list': "device.read";
     readonly 'device set-audio': "device.write";
@@ -10246,11 +13977,24 @@ export const REQUIRED_TOKENS: {
     readonly 'fx set-room': "audioplugin.write";
     readonly 'generative add-a-layer': "generative.add-a-layer";
     readonly 'generative inspire-me': "generative.inspire-me";
+    readonly 'generative inspire-me history delete': "generative-history.control";
     readonly 'generative inspire-me history get': "generative-history.read";
     readonly 'generative inspire-me history list': "generative-history.read";
     readonly 'generative music-enhancer': "generative.music-enhancer";
     readonly 'generative music-enhancer history get': "generative-history.read";
     readonly 'generative music-enhancer history list': "generative-history.read";
+    readonly 'generative music-enhancer results delete': "generative-history.control";
+    readonly 'generative music-enhancer results list': "generative-history.read";
+    readonly 'generative music-enhancer results rename': "generative-history.control";
+    readonly 'generative music-enhancer sessions delete': "generative-history.control";
+    readonly 'generative music-enhancer sessions list': "generative-history.read";
+    readonly 'generative music-enhancer sessions rename': "generative-history.control";
+    readonly 'generative sound-generator': "generative.sound-generator";
+    readonly 'generative sound-generator examples': "generative.sound-generator";
+    readonly 'generative speech-generator': "generative.speech-generator";
+    readonly 'generative speech-generator voices list': "generative-voice-library.read";
+    readonly 'generative speech-generator voices recent': "generative-voice-library.read";
+    readonly 'generative speech-generator voices tags': "generative-voice-library.read";
     readonly 'generative stem-splitter': "generative.stem-splitter";
     readonly 'generative vocal-to-midi': "generative.vocal-to-midi";
     readonly 'generative voice-changer convert': "generative.voice-changer";
@@ -10260,6 +14004,14 @@ export const REQUIRED_TOKENS: {
     readonly 'history undo': "history.control";
     readonly 'import file': "import.invoke";
     readonly 'instrument set': "soundsource.write";
+    readonly 'instrumentparam adjust-slide': "instrumentparam.write";
+    readonly 'instrumentparam create-slide': "instrumentparam.write";
+    readonly 'instrumentparam erase': "instrumentparam.write";
+    readonly 'instrumentparam list-lanes': "instrumentparam.read";
+    readonly 'instrumentparam read': "instrumentparam.read";
+    readonly 'instrumentparam remove-slide': "instrumentparam.write";
+    readonly 'instrumentparam slides': "instrumentparam.read";
+    readonly 'instrumentparam write': "instrumentparam.write";
     readonly 'job cancel': "job.control";
     readonly 'job discard-result': "job.control";
     readonly 'job download': "job.control";
@@ -10337,13 +14089,16 @@ export const REQUIRED_TOKENS: {
     readonly 'track delete': "track.write";
     readonly 'track duplicate': "track.write";
     readonly 'track get': "track.read";
+    readonly 'track group': "track.write";
     readonly 'track list': "track.read";
+    readonly 'track move': "track.write";
     readonly 'track rename': "track.write";
     readonly 'track reorder': "track.write";
     readonly 'track resolve': "track.read";
     readonly 'track set': "track.write";
     readonly 'track set-input': "track.write";
     readonly 'track set-language': "track.write";
+    readonly 'track ungroup': "track.write";
     readonly 'transport loop': "transport.state";
     readonly 'transport metronome': "transport.control";
     readonly 'transport play': "transport.control";
@@ -10361,9 +14116,17 @@ export const REQUIRED_TOKENS: {
     readonly 'ui show-window': "ui.control";
     readonly 'vocalparam layers': "vocalparam.read";
     readonly 'vocalparam read': "vocalparam.read";
-    readonly 'vocalparam set-voicing': "vocalparam.write";
-    readonly 'vocalparam voicing': "vocalparam.read";
     readonly 'vocalparam write': "vocalparam.write";
+    readonly 'vocalpitch carbon-copy': "vocalparam.write";
+    readonly 'vocalpitch erase': "vocalparam.write";
+    readonly 'vocalpitch modulate': "vocalparam.write";
+    readonly 'vocalpitch read': "vocalparam.read";
+    readonly 'vocalpitch remove-vibrato': "vocalparam.write";
+    readonly 'vocalpitch set-vibrato': "vocalparam.write";
+    readonly 'vocalpitch set-voicing': "vocalparam.write";
+    readonly 'vocalpitch vibrato': "vocalparam.read";
+    readonly 'vocalpitch voicing': "vocalparam.read";
+    readonly 'vocalpitch write': "vocalparam.write";
     readonly 'voice collect': "voice.write";
     readonly 'voice community': "voice.read";
     readonly 'voice seeds': "voice.read";
@@ -10393,7 +14156,7 @@ export type SdkErrorCode =
 * short.
 */
 | "MALFORMED_PAYLOAD"
-/** The host speaks a different major of the bridge wire itself. */
+/** The SDK and the host share no version of the bridge wire itself. */
 | "PROTOCOL_VERSION_MISMATCH"
 /** A local deadline expired, or the caller's `AbortSignal` fired. */
 | "TIMEOUT";
@@ -10597,7 +14360,7 @@ export interface SoundSourceGetResult {
         modelName?: string;
         name?: string;
         nativeLanguage?: string;
-        origin?: 'premade' | 'cloned' | 'community' | 'blended';
+        origin?: 'premade' | 'cloned' | 'community' | 'blended' | 'customized';
         ref?: string;
         saveState?: 'unmixed' | 'unsaved' | 'saved' | 'changed';
         seedCount?: number;
@@ -10619,7 +14382,7 @@ export interface SoundSourceListParams {
     kind?: ('voice' | 'choir' | 'instrument' | 'ensemble' | 'external-instrument')[];
     language?: string;
     model?: string;
-    origin?: ('premade' | 'cloned' | 'community' | 'blended')[];
+    origin?: ('premade' | 'cloned' | 'community' | 'blended' | 'customized')[];
     showRefs?: boolean;
     tags?: string[];
     vendor?: string;
@@ -10636,13 +14399,14 @@ export interface SoundSourceListResult {
         group?: string;
         id?: number;
         isCollected?: boolean;
+        isShared?: boolean;
         kind: 'voice' | 'choir' | 'instrument' | 'ensemble' | 'external-instrument';
         memberCount?: number;
         modelId?: number;
         modelName?: string;
         name: string;
         nativeLanguage?: string;
-        origin?: 'premade' | 'cloned' | 'community' | 'blended';
+        origin?: 'premade' | 'cloned' | 'community' | 'blended' | 'customized';
         ref: string;
         seedCount?: number;
         supportedLanguages?: string[];
@@ -10743,7 +14507,7 @@ export interface SoundSourceUnloadResult {
 }
 
 // @public
-export const SURFACE_VERSION = "17.2";
+export const SURFACE_VERSION = "20.0";
 
 // @public
 export interface SurfaceRow {
@@ -11010,6 +14774,7 @@ export interface TrackAuditionNoteParams {
 // @public
 export interface TrackCreateParams {
     index?: number;
+    into?: string;
     name?: string;
     source?: string;
     type?: string;
@@ -11018,6 +14783,7 @@ export interface TrackCreateParams {
 // @public
 export interface TrackCreateResult {
     language?: string;
+    parentTrackUuid?: string;
     region: string;
     soundSourceName?: string;
     trackIndex: number;
@@ -11047,6 +14813,7 @@ export interface TrackDuplicateParams {
 // @public
 export interface TrackDuplicateResult {
     language?: string;
+    parentTrackUuid?: string;
     region: string;
     soundSourceName?: string;
     trackIndex: number;
@@ -11068,13 +14835,16 @@ export interface TrackGetResult {
     color?: string;
     defaultArticulation?: string;
     defaultLanguage?: string;
+    folded?: boolean;
     isProtected?: boolean;
     mixer?: {
         gain: number;
         mute?: boolean;
+        mutedByGroup?: boolean;
         pan?: number;
         solo?: boolean;
     };
+    parentTrackUuid?: string;
     protectedRole?: string;
     rawName?: string;
     recordInput?: {
@@ -11119,8 +14889,43 @@ export interface TrackGetResult {
     soundSourceName?: string;
     trackIndex?: number;
     trackName?: string;
+    tracks?: TrackGetResult_TrackListEntry[];
     trackType: string;
     trackUuid?: string;
+}
+
+// @public
+export type TrackGetResult_TrackListEntry = {
+    clipCount?: number;
+    folded?: boolean;
+    isProtected?: boolean;
+    protectedRole?: string;
+    region: string;
+    soundSourceName?: string;
+    trackIndex: number;
+    trackName?: string;
+    trackType: string;
+    trackUuid?: string;
+    tracks?: TrackGetResult_TrackListEntry[];
+};
+
+// @public
+export interface TrackGroupParams {
+    name?: string;
+    trackIndices?: number[];
+    trackUuids?: string[];
+}
+
+// @public
+export interface TrackGroupResult {
+    language?: string;
+    parentTrackUuid?: string;
+    region: string;
+    soundSourceName?: string;
+    trackIndex: number;
+    trackName: string;
+    trackType: string;
+    trackUuid: string;
 }
 
 // @public
@@ -11132,16 +14937,47 @@ export interface TrackListParams {
 // @public
 export interface TrackListResult {
     contentTrackCount: number;
+    tracks: TrackListResult_TrackListEntry[];
+}
+
+// @public
+export type TrackListResult_TrackListEntry = {
+    clipCount?: number;
+    folded?: boolean;
+    isProtected?: boolean;
+    protectedRole?: string;
+    region: string;
+    soundSourceName?: string;
+    trackIndex: number;
+    trackName?: string;
+    trackType: string;
+    trackUuid?: string;
+    tracks?: TrackListResult_TrackListEntry[];
+};
+
+// @public
+export interface TrackMoveParams {
+    after?: string;
+    before?: string;
+    into?: string;
+    region?: string;
+    toTopLevel?: boolean;
+    trackIndices?: number[];
+    trackUuids?: string[];
+}
+
+// @public
+export interface TrackMoveResult {
+    // (undocumented)
     tracks: {
-        clipCount?: number;
-        isProtected?: boolean;
-        protectedRole?: string;
+        language?: string;
+        parentTrackUuid?: string;
         region: string;
         soundSourceName?: string;
         trackIndex: number;
-        trackName?: string;
+        trackName: string;
         trackType: string;
-        trackUuid?: string;
+        trackUuid: string;
     }[];
 }
 
@@ -11155,7 +14991,9 @@ export interface TrackOperations {
     delete(params?: TrackDeleteParams, options?: MutatingCallOptions): Promise<TrackDeleteResult>;
     duplicate(params?: TrackDuplicateParams, options?: MutatingCallOptions): Promise<TrackDuplicateResult>;
     get(params?: TrackGetParams, options?: CallOptions): Promise<TrackGetResult>;
+    group(params?: TrackGroupParams, options?: MutatingCallOptions): Promise<TrackGroupResult>;
     list(params?: TrackListParams, options?: CallOptions): Promise<TrackListResult>;
+    move(params?: TrackMoveParams, options?: MutatingCallOptions): Promise<TrackMoveResult>;
     onChanged(listener: (event: ChangeEvent) => void): Unsubscribe;
     rename(params: TrackRenameParams, options?: MutatingCallOptions): Promise<void>;
     reorder(params: TrackReorderParams, options?: MutatingCallOptions): Promise<TrackReorderResult>;
@@ -11163,6 +15001,7 @@ export interface TrackOperations {
     set(params?: TrackSetParams, options?: MutatingCallOptions): Promise<void>;
     setInput(params?: TrackSetInputParams, options?: MutatingCallOptions): Promise<TrackSetInputResult>;
     setLanguage(params: TrackSetLanguageParams, options?: MutatingCallOptions): Promise<void>;
+    ungroup(params?: TrackUngroupParams, options?: MutatingCallOptions): Promise<TrackUngroupResult>;
 }
 
 // @public
@@ -11184,6 +15023,7 @@ export interface TrackReorderParams {
 // @public
 export interface TrackReorderResult {
     language?: string;
+    parentTrackUuid?: string;
     region: string;
     soundSourceName?: string;
     trackIndex: number;
@@ -11247,6 +15087,7 @@ export interface TrackSetLanguageParams {
 // @public
 export interface TrackSetParams {
     color?: string;
+    folded?: boolean;
     gain?: number;
     monitor?: boolean;
     mute?: boolean;
@@ -11255,6 +15096,28 @@ export interface TrackSetParams {
     solo?: boolean;
     trackIndex?: number;
     trackUuid?: string;
+}
+
+// @public
+export interface TrackUngroupParams {
+    region?: string;
+    trackIndex?: number;
+    trackUuid?: string;
+}
+
+// @public
+export interface TrackUngroupResult {
+    // (undocumented)
+    tracks: {
+        language?: string;
+        parentTrackUuid?: string;
+        region: string;
+        soundSourceName?: string;
+        trackIndex: number;
+        trackName: string;
+        trackType: string;
+        trackUuid: string;
+    }[];
 }
 
 // @public
@@ -11408,6 +15271,7 @@ export interface UiShowSpecialTrackParams {
 
 // @public
 export interface UiShowWindowParams {
+    focus?: boolean;
     window: 'video-monitor';
 }
 
@@ -11434,6 +15298,10 @@ export interface VocalparamLayersResult {
             role: string;
             shape: 'dense' | 'points' | 'scalar';
             sparse: boolean;
+            valueRange?: {
+                max?: number;
+                min?: number;
+            };
         }[];
         param: string;
         scale?: string;
@@ -11450,8 +15318,6 @@ export interface VocalparamLayersResult {
 export interface VocalparamOperations {
     layers(params: VocalparamLayersParams, options?: CallOptions): Promise<VocalparamLayersResult>;
     read(params: VocalparamReadParams, options?: CallOptions): Promise<VocalparamReadResult>;
-    setVoicing(params: VocalparamSetVoicingParams, options?: PreconditionCallOptions): Promise<VocalparamSetVoicingResult>;
-    voicing(params: VocalparamVoicingParams, options?: CallOptions): Promise<VocalparamVoicingResult>;
     write(params: VocalparamWriteParams, options?: PreconditionCallOptions): Promise<VocalparamWriteResult>;
 }
 
@@ -11481,6 +15347,10 @@ export interface VocalparamReadResult {
         role: string;
         shape: 'dense' | 'points' | 'scalar';
         sparse: boolean;
+        valueRange?: {
+            max?: number;
+            min?: number;
+        };
     };
     engineGeneration: string;
     fingerprint: Fingerprint;
@@ -11495,6 +15365,10 @@ export interface VocalparamReadResult {
         role: string;
         shape: 'dense' | 'points' | 'scalar';
         sparse: boolean;
+        valueRange?: {
+            max?: number;
+            min?: number;
+        };
     }[];
     param: string;
     posBegin: number;
@@ -11507,58 +15381,6 @@ export interface VocalparamReadResult {
         max?: number;
         min?: number;
     };
-}
-
-// @public
-export interface VocalparamSetVoicingParams {
-    begin: number;
-    clipUuid: string;
-    end: number;
-    mode: 'auto' | 'voiced' | 'unvoiced';
-}
-
-// @public
-export interface VocalparamSetVoicingResult {
-    clipUuid: string;
-    fingerprint: Fingerprint;
-    mode: 'auto' | 'voiced' | 'unvoiced';
-    requested: {
-        begin: number;
-        end: number;
-    };
-    spans: {
-        begin: number;
-        end: number;
-        mode: 'voiced' | 'unvoiced';
-    }[];
-}
-
-// @public
-export interface VocalparamVoicingParams {
-    clipUuid: string;
-    rangeBegin?: number;
-    rangeEnd?: number;
-}
-
-// @public
-export interface VocalparamVoicingResult {
-    clipUuid: string;
-    fingerprint: Fingerprint;
-    rangeBegin: number;
-    rangeEnd: number;
-    spans: {
-        begin: number;
-        end: number;
-        mode: 'voiced' | 'unvoiced';
-    }[];
-    support: {
-        begin: number;
-        end: number;
-    }[];
-    unvoiced: {
-        begin: number;
-        end: number;
-    }[];
 }
 
 // @public
@@ -11580,6 +15402,248 @@ export interface VocalparamWriteResult {
     layer: 'baseline' | 'user' | 'envelope' | 'direct' | 'global';
     param: string;
     posBegin?: number;
+}
+
+// @public
+export interface VocalpitchCarbonCopyParams {
+    begin: number;
+    clipUuid: string;
+    end: number;
+}
+
+// @public
+export interface VocalpitchCarbonCopyResult {
+    clipUuid: string;
+    fingerprint: Fingerprint;
+    requested: {
+        begin: number;
+        end: number;
+    };
+}
+
+// @public
+export interface VocalpitchEraseParams {
+    begin: number;
+    clipUuid: string;
+    end: number;
+}
+
+// @public
+export interface VocalpitchEraseResult {
+    clipUuid: string;
+    fingerprint: Fingerprint;
+    requested: {
+        begin: number;
+        end: number;
+    };
+}
+
+// @public
+export interface VocalpitchModulateParams {
+    amount: number;
+    begin: number;
+    clipUuid: string;
+    end: number;
+}
+
+// @public
+export interface VocalpitchModulateResult {
+    amount: number;
+    clipUuid: string;
+    fingerprint: Fingerprint;
+    requested: {
+        begin: number;
+        end: number;
+    };
+}
+
+// @public
+export interface VocalpitchOperations {
+    carbonCopy(params: VocalpitchCarbonCopyParams, options?: PreconditionCallOptions): Promise<VocalpitchCarbonCopyResult>;
+    erase(params: VocalpitchEraseParams, options?: PreconditionCallOptions): Promise<VocalpitchEraseResult>;
+    modulate(params: VocalpitchModulateParams, options?: PreconditionCallOptions): Promise<VocalpitchModulateResult>;
+    read(params: VocalpitchReadParams, options?: CallOptions): Promise<VocalpitchReadResult>;
+    removeVibrato(params: VocalpitchRemoveVibratoParams, options?: PreconditionCallOptions): Promise<VocalpitchRemoveVibratoResult>;
+    setVibrato(params: VocalpitchSetVibratoParams, options?: PreconditionCallOptions): Promise<VocalpitchSetVibratoResult>;
+    setVoicing(params: VocalpitchSetVoicingParams, options?: PreconditionCallOptions): Promise<VocalpitchSetVoicingResult>;
+    vibrato(params: VocalpitchVibratoParams, options?: CallOptions): Promise<VocalpitchVibratoResult>;
+    voicing(params: VocalpitchVoicingParams, options?: CallOptions): Promise<VocalpitchVoicingResult>;
+    write(params: VocalpitchWriteParams, options?: PreconditionCallOptions): Promise<VocalpitchWriteResult>;
+}
+
+// @public
+export interface VocalpitchReadParams {
+    clipUuid: string;
+    encoding?: 'json' | 'base64';
+    level: 'ai' | 'user' | 'combined' | 'final';
+    rangeBegin?: number;
+    rangeEnd?: number;
+}
+
+// @public
+export interface VocalpitchReadResult {
+    clipUuid: string;
+    count?: number;
+    fingerprint: Fingerprint;
+    level: 'ai' | 'user' | 'combined' | 'final';
+    points: unknown;
+    posBegin?: number;
+    voicing: {
+        spans?: {
+            begin: number;
+            end: number;
+            mode: 'voiced' | 'unvoiced';
+        }[];
+        support?: {
+            begin: number;
+            end: number;
+        }[];
+        unvoiced: {
+            begin: number;
+            end: number;
+        }[];
+    };
+}
+
+// @public
+export interface VocalpitchRemoveVibratoParams {
+    noteUuids: string[];
+}
+
+// @public
+export interface VocalpitchRemoveVibratoResult {
+    clipUuid: string;
+    removedCount: number;
+    removedNoteUuids: string[];
+    // (undocumented)
+    skippedCount: number;
+    skippedNoteUuids: string[];
+}
+
+// @public
+export interface VocalpitchSetVibratoParams {
+    amplitude?: number;
+    attackLevel?: number;
+    attackRatio?: number;
+    frequency?: number;
+    noteUuids: string[];
+    phase?: number;
+    releaseLevel?: number;
+    releaseRatio?: number;
+    startPos?: number;
+}
+
+// @public
+export interface VocalpitchSetVibratoResult {
+    clipUuid: string;
+    count: number;
+    fingerprint: Fingerprint;
+    notes: {
+        amplitude?: number;
+        attackLevel?: number;
+        attackRatio?: number;
+        frequency?: number;
+        hasVibrato: boolean;
+        noteUuid: string;
+        phase?: number;
+        pos: number;
+        releaseLevel?: number;
+        releaseRatio?: number;
+        startPos?: number;
+        vibratoEnd: number;
+    }[];
+}
+
+// @public
+export interface VocalpitchSetVoicingParams {
+    begin: number;
+    clipUuid: string;
+    end: number;
+    mode: 'auto' | 'voiced' | 'unvoiced';
+}
+
+// @public
+export interface VocalpitchSetVoicingResult {
+    clipUuid: string;
+    fingerprint: Fingerprint;
+    mode: 'auto' | 'voiced' | 'unvoiced';
+    requested: {
+        begin: number;
+        end: number;
+    };
+    spans: {
+        begin: number;
+        end: number;
+        mode: 'voiced' | 'unvoiced';
+    }[];
+}
+
+// @public
+export interface VocalpitchVibratoParams {
+    noteUuids: string[];
+}
+
+// @public
+export interface VocalpitchVibratoResult {
+    clipUuid: string;
+    count: number;
+    fingerprint: Fingerprint;
+    notes: {
+        amplitude?: number;
+        attackLevel?: number;
+        attackRatio?: number;
+        frequency?: number;
+        hasVibrato: boolean;
+        noteUuid: string;
+        phase?: number;
+        pos: number;
+        releaseLevel?: number;
+        releaseRatio?: number;
+        startPos?: number;
+        vibratoEnd: number;
+    }[];
+}
+
+// @public
+export interface VocalpitchVoicingParams {
+    clipUuid: string;
+    rangeBegin?: number;
+    rangeEnd?: number;
+}
+
+// @public
+export interface VocalpitchVoicingResult {
+    clipUuid: string;
+    fingerprint: Fingerprint;
+    rangeBegin: number;
+    rangeEnd: number;
+    spans: {
+        begin: number;
+        end: number;
+        mode: 'voiced' | 'unvoiced';
+    }[];
+    support: {
+        begin: number;
+        end: number;
+    }[];
+    unvoiced: {
+        begin: number;
+        end: number;
+    }[];
+}
+
+// @public
+export interface VocalpitchWriteParams {
+    clipUuid: string;
+    points: unknown;
+    voicing?: 'voiced' | 'unvoiced';
+}
+
+// @public
+export interface VocalpitchWriteResult {
+    clipUuid: string;
+    count: number;
+    fingerprint: Fingerprint;
 }
 
 // @public

@@ -60,4 +60,4 @@ Track UUID in braces format. Mutually exclusive with `trackIndex`.
 optional velocity?: number;
 ```
 
-0–127, default 100 — the piano strip's own velocity (`GenericMidiNoteInfo::kDefaultVelocity`).
+0–127, default 100 — the piano strip's own velocity.

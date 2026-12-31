@@ -20,7 +20,7 @@ The clip read from.
 count: number;
 ```
 
-Elements per `dense` layer: one per clip-local tick, so the last covers tick `posBegin + count - 1`.
+Elements per `dense` layer: one per clip-local tick, so the last covers tick `posBegin + count - 1`. `rangeEnd - rangeBegin` for a window inside the clip, and less for one reaching past its full length, which is clamped.
 
 ***
 
@@ -48,6 +48,10 @@ optional effective?: {
   role: string;
   shape: "dense" | "points" | "scalar";
   sparse: boolean;
+  valueRange?: {
+     max?: number;
+     min?: number;
+  };
 };
 ```
 
@@ -78,7 +82,7 @@ For a sparse layer, the clip-local tick ranges that carry drawn values. Absent o
 layer: "direct" | "baseline" | "user" | "envelope" | "global" | "effective";
 ```
 
-One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` is a multiplier over what lies under it. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable.
+One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` composes with what lies under it the way its `role` says: it scales on the four parameters that have a `direct` sibling, and adds on `formant`, which has none. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable.
 
 #### points
 
@@ -111,6 +115,29 @@ sparse: boolean;
 ```
 
 See `LayerDeclaration.sparse`.
+
+#### valueRange?
+
+```ts
+optional valueRange?: {
+  max?: number;
+  min?: number;
+};
+```
+
+Inclusive bounds of a legal value, in the scale of whatever declares it — a parameter, or one layer of it where the layer's values are in another space (see `LayerDeclaration.valueRange`, which is what a write to that layer is validated against).
+
+##### valueRange.max?
+
+```ts
+optional max?: number;
+```
+
+##### valueRange.min?
+
+```ts
+optional min?: number;
+```
 
 ***
 
@@ -148,6 +175,10 @@ layers: {
   role: string;
   shape: "dense" | "points" | "scalar";
   sparse: boolean;
+  valueRange?: {
+     max?: number;
+     min?: number;
+  };
 }[];
 ```
 
@@ -178,7 +209,7 @@ For a sparse layer, the clip-local tick ranges that carry drawn values. Absent o
 layer: "direct" | "baseline" | "user" | "envelope" | "global" | "effective";
 ```
 
-One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` is a multiplier over what lies under it. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable.
+One layer of a parameter's curve stack, including the merged result. A vocal parameter is not one curve: it is a stack the engine merges. `baseline` is what the engine produced unprompted (the model's analyzed curve, or the generation's synthesized default) and is read-only, because it shifts with every re-render. `user` and `direct` are drawn overrides that win wherever they carry a value and are undrawn elsewhere. `envelope` composes with what lies under it the way its `role` says: it scales on the four parameters that have a `direct` sibling, and adds on `formant`, which has none. `global` is a control lane's scalar offset, added to its drawn points. `effective` is the merged curve the synth actually consumes — present on a parameter where something merges (ADR 0155) — never reconstruct it from the layers. Which of these a given (generation x parameter) has is a host fact, not a property of this roster: `vocalparam layers` reports the matrix, and the merge's result (`effective`, where it exists) is always readable.
 
 #### points
 
@@ -211,6 +242,29 @@ sparse: boolean;
 ```
 
 See `LayerDeclaration.sparse`.
+
+#### valueRange?
+
+```ts
+optional valueRange?: {
+  max?: number;
+  min?: number;
+};
+```
+
+Inclusive bounds of a legal value, in the scale of whatever declares it — a parameter, or one layer of it where the layer's values are in another space (see `LayerDeclaration.valueRange`, which is what a write to that layer is validated against).
+
+##### valueRange.max?
+
+```ts
+optional max?: number;
+```
+
+##### valueRange.min?
+
+```ts
+optional min?: number;
+```
 
 ***
 
@@ -278,7 +332,7 @@ optional valueRange?: {
 };
 ```
 
-Inclusive bounds of a legal value in a parameter's scale.
+Inclusive bounds of a legal value, in the scale of whatever declares it — a parameter, or one layer of it where the layer's values are in another space (see `LayerDeclaration.valueRange`, which is what a write to that layer is validated against).
 
 #### max?
 

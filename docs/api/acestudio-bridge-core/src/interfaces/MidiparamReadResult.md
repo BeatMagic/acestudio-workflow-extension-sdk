@@ -103,7 +103,7 @@ points: {
 }[];
 ```
 
-The anchors in the requested range, in ascending pos order.
+The anchors in the requested range, in ascending pos order. Two anchors may share a tick: a step, the held value and then the new one, which is how a recorded or imported controller move lands.
 
 #### pos
 

@@ -74,6 +74,16 @@ Carry each note's lyric into the file. **UfData only.**
 
 ***
 
+### withPitch?
+
+```ts
+optional withPitch?: boolean;
+```
+
+Carry the final pitch of each Sing clip into the file: AI Pitch, User Pitch over it, and Vibrato. **UfData only**, off by default. A stretch that is not synthesized yet has only the pitch that was drawn there.
+
+***
+
 ### withSyllables?
 
 ```ts

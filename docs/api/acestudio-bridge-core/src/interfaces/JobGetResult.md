@@ -60,7 +60,7 @@ Whether the producer reports a real numeric progress fraction.
 optional hint?: string;
 ```
 
-A remedy sentence for the failure — what the caller can do about it ("narrow the selection and fire again"). Mirrors `CommandError::hint` on the refusal path: a failed *job* cannot return a CommandError, so the remedy rides the job state itself instead. Composed at the error site where the producer knows a recovery, present only when it has one. Free text — branch on `errorCode`, never on this.
+A remedy sentence for the failure — what the caller can do about it ("narrow the selection and fire again"). Mirrors the `hint` a refused command carries: a failed *job* cannot return a refusal, so the remedy rides the job state itself instead. Composed at the error site where the producer knows a recovery, present only when it has one. Free text — branch on `errorCode`, never on this.
 
 ***
 

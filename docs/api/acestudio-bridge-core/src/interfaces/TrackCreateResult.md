@@ -14,6 +14,16 @@ Full English name of the track's default note language. Present only when `track
 
 ***
 
+### parentTrackUuid?
+
+```ts
+optional parentTrackUuid?: string;
+```
+
+UUID of the parent Group Track, present when the track rests inside one.
+
+***
+
 ### region
 
 ```ts
@@ -60,7 +70,7 @@ Display name the track came to rest with.
 trackType: string;
 ```
 
-One of: Sing, Instrument, GenericMidi, Audio, Video, Marker.
+One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, or Unsupported (a track a newer version of Studio made).
 
 ***
 

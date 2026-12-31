@@ -4,6 +4,5 @@
 const MANIFEST_VERSION: 1 = 1;
 ```
 
-The bundle-format version this SDK emits. A hard forward-compatibility gate on
-the host: a Studio that does not know a version refuses the bundle rather than
-guessing at it.
+The bundle-format version this SDK emits. A Studio that reads only older formats
+refuses the bundle and tells the user it needs a newer ACE Studio.

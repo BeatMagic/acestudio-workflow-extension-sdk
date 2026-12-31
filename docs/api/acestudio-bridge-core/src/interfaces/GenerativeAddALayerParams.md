@@ -65,7 +65,7 @@ optional soundType?:
   | "custom";
 ```
 
-What an Add-a-Layer call generates — the panel's own fifteen choices. Which of the three content parameters each accepts is fixed per type and mirrors `AddALayerTypeHelper::toConfig`, which is what greys the panel's fields in and out: - `prompt` (styles): every type. - `lyrics`: `song-track`, `vocals`, `backing-vocals` — the three that sing. - `instrument`: `custom` alone, which is what makes it custom. Passing one to a type that does not take it is an error rather than a silent drop, because the layer that came back would not be the layer that was asked for.
+What an Add-a-Layer call generates — the panel's own fifteen choices. Which of the three content parameters each accepts is fixed per type, and matches which of the panel's fields are enabled for it: - `prompt` (styles): every type. - `lyrics`: `song-track`, `vocals`, `backing-vocals` — the three that sing. - `instrument`: `custom` alone, which is what makes it custom. Passing one to a type that does not take it is an error rather than a silent drop, because the layer that came back would not be the layer that was asked for.
 
 ***
 
@@ -85,4 +85,4 @@ Where the generated clip ends (exclusive), in ticks.
 trackUuid: string;
 ```
 
-The Audio track the generated clip lands on, by id.
+The track the generated clip lands on, by id. Any arrangement track: it is prepared for Audio as the panel prepares its row, so a track with a clip under the range gets an Audio row inserted above it, and the reply's `trackUuid` names the row the layer lands on.

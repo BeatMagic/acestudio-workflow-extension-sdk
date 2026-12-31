@@ -14,6 +14,8 @@ Render audio to a file. Launches a job.
 
 Requires the `export.invoke` capability.
 
+Pay-gated on `membership`: an account that does not satisfy it is refused, without a purchase prompt.
+
 #### Parameters
 
 ##### params
@@ -65,6 +67,8 @@ midi(params, options?): Promise<ExportMidiResult>;
 Write the project's notes out as MIDI or UfData.
 
 Requires the `export.invoke` capability.
+
+Pay-gated on `membership`: an account that does not satisfy it is refused, without a purchase prompt.
 
 #### Parameters
 
@@ -145,6 +149,8 @@ video(params, options?): Promise<ExportVideoResult>;
 Render the composition to a video file. Launches a job.
 
 Requires the `export.invoke` capability.
+
+Pay-gated on `membership`: an account that does not satisfy it is refused, without a purchase prompt.
 
 #### Parameters
 

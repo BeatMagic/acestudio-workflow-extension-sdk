@@ -2,6 +2,7 @@
 
 ```ts
 type BridgeErrorCode = 
+  | "ACCESS_DENIED"
   | "ALREADY_APPLIED"
   | "AMBIGUOUS_SOURCE"
   | "ANALYSIS_UNUSABLE"
@@ -47,6 +48,7 @@ type BridgeErrorCode =
   | "SAVE_FAILED"
   | "SCAN_IN_PROGRESS"
   | "SESSION_INVALID"
+  | "SPEECH_MENTION_UNMATCHED"
   | "STALE_WRITE"
   | "TIMEOUT"
   | "TIME_UNIT_REQUIRED"
@@ -56,7 +58,10 @@ type BridgeErrorCode =
   | "UNKNOWN_CAPABILITY"
   | "UNKNOWN_COMMAND"
   | "UNSAVED_CHANGES"
-  | "USER_BUSY";
+  | "USER_BUSY"
+  | "USER_RECORDING"
+  | "WARP_EDITS_EXIST"
+  | "WARP_EDITS_REPLACED";
 ```
 
 Every canonical error code, as a string-literal union. `BridgeError.code` narrows against it, so error handling is exhaustiveness-checked by the compiler. Codes are a contract; the message beside one is not.

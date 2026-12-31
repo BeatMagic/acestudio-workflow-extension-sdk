@@ -20,7 +20,17 @@ Generate without vocals. **Idea mode only** — lyrics mode has lyrics to sing, 
 optional lyrics?: string;
 ```
 
-Lyrics to sing. Passing this selects lyrics mode.
+Lyrics to sing. **Lyrics mode only.**
+
+***
+
+### mode
+
+```ts
+mode: "idea" | "lyrics";
+```
+
+Which Inspire Me tab a launch is — the panel's two tabs, which decide the request whatever text is filled in.
 
 ***
 
@@ -30,7 +40,7 @@ Lyrics to sing. Passing this selects lyrics mode.
 optional prompt?: string;
 ```
 
-What to generate. Idea mode without `lyrics`; the style with it.
+The brief in `idea` mode; the style in `lyrics` mode.
 
 ***
 

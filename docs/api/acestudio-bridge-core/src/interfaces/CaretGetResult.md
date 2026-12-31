@@ -20,7 +20,7 @@ Which UI area holds caret focus: `arrangement` (track view) or `editor` (pattern
 nativeUnit: "tick";
 ```
 
-The unit a caret position is authoritative in. Always `tick`: the caret sits on the grid — `TimelineState` holds it as a tick — so the `sec` reported beside it is that tick put through the current tempo curve. Its own single-member enum rather than the shared `GeometryNativeUnit`, on the rule in ADR 0032 §4.
+The unit a caret position is authoritative in. Always `tick`: the caret sits on the grid, so the `sec` reported beside it is that tick put through the current tempo curve. Its own single-member enum rather than the shared `GeometryNativeUnit`, on the rule in ADR 0032 §4.
 
 ***
 

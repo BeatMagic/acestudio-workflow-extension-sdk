@@ -61,7 +61,7 @@ Requires the `selection.read` capability — an ungranted subscription is refuse
 set(params?, options?): Promise<SelectionSetResult>;
 ```
 
-Set the selection in the arrangement or editor scope.
+Set the selection in the arrangement or editor scope. Lands no undo entry: a selection is not undo history, so `history undo` never takes one back.
 
 Requires the `selection.write` capability.
 

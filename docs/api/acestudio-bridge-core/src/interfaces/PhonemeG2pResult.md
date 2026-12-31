@@ -10,7 +10,7 @@ Success payload of `phoneme g2p`.
 contextSupported: boolean;
 ```
 
-Whether this language has a context path at all (`LanguageUtils::isContextLookupSupported`). False does not mean the neighbours were ignored by mistake — it means this language's pronunciation does not vary with them.
+Whether this language has a context path at all. False does not mean the neighbours were ignored by mistake — it means this language's pronunciation does not vary with them.
 
 ***
 

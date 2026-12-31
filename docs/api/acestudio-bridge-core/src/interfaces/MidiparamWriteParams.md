@@ -33,7 +33,7 @@ points: {
 }[];
 ```
 
-The anchors to write, sorted by `pos` ascending with no duplicates. Without `replace`, at least two anchors spanning a positive range: they define the span that is replaced, and the envelope outside it is untouched. With `replace: lane`, one or more anchors that become the whole lane.
+The anchors to write, sorted by `pos` ascending. Two may share a tick, a step (the held value, then the new one), so a lane read back writes back unchanged; a third on one tick is refused. Without `replace`, at least two anchors spanning a positive range: they define the span that is replaced, and the envelope outside it is untouched. With `replace: lane`, one or more anchors that become the whole lane.
 
 #### pos
 

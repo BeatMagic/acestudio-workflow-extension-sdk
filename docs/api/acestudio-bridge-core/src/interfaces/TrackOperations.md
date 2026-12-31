@@ -114,7 +114,7 @@ Requires the `track.audition` capability.
 create(params?, options?): Promise<TrackCreateResult>;
 ```
 
-Create a track of any creatable type, optionally at a given position.
+Create a track at the top level, inside a named Group Track or in a pinned band.
 
 Requires the `track.write` capability.
 
@@ -192,7 +192,7 @@ Requires the `track.write` capability.
 get(params?, options?): Promise<TrackGetResult>;
 ```
 
-Get comprehensive metadata for one track, by uuid or by index and region.
+Get comprehensive metadata for one track, by uuid or by index and region. Includes children for a Group Track and the parent for a row inside a group.
 
 Requires the `track.read` capability.
 
@@ -212,13 +212,39 @@ Requires the `track.read` capability.
 
 ***
 
+### group()
+
+```ts
+group(params?, options?): Promise<TrackGroupResult>;
+```
+
+Group Arrangement rows, preserving their relative order, and optionally name the new group.
+
+Requires the `track.write` capability.
+
+#### Parameters
+
+##### params?
+
+[`TrackGroupParams`](TrackGroupParams.md)
+
+##### options?
+
+[`MutatingCallOptions`](MutatingCallOptions.md)
+
+#### Returns
+
+`Promise`\<[`TrackGroupResult`](TrackGroupResult.md)\>
+
+***
+
 ### list()
 
 ```ts
 list(params?, options?): Promise<TrackListResult>;
 ```
 
-List tracks with their basic metadata and total count, optionally filtered to given track types.
+List the Arrangement tree with each Group Track's children and the total track count. Filtering keeps the ancestor groups of matching tracks.
 
 Requires the `track.read` capability.
 
@@ -235,6 +261,32 @@ Requires the `track.read` capability.
 #### Returns
 
 `Promise`\<[`TrackListResult`](TrackListResult.md)\>
+
+***
+
+### move()
+
+```ts
+move(params?, options?): Promise<TrackMoveResult>;
+```
+
+Move tracks together in their existing order, carrying each Group Track's subtree. In the Arrangement, choose their parent or an anchor track. In the Video and Marker regions, use an anchor in the same region. If a move hides a selected track inside a folded group, selection follows the visible Group Track head.
+
+Requires the `track.write` capability.
+
+#### Parameters
+
+##### params?
+
+[`TrackMoveParams`](TrackMoveParams.md)
+
+##### options?
+
+[`MutatingCallOptions`](MutatingCallOptions.md)
+
+#### Returns
+
+`Promise`\<[`TrackMoveResult`](TrackMoveResult.md)\>
 
 ***
 
@@ -296,7 +348,7 @@ Requires the `track.write` capability.
 reorder(params, options?): Promise<TrackReorderResult>;
 ```
 
-Move a track to another position within its own region.
+Deprecated. Use `track move`. Reorder a track within its current parent and region.
 
 Requires the `track.write` capability.
 
@@ -348,7 +400,7 @@ Requires the `track.read` capability.
 set(params?, options?): Promise<void>;
 ```
 
-Update a track's mixer and display properties (color, pan, gain, mute, solo, monitor).
+Update a track's mixer and display properties, including a Group Track's fold.
 
 Requires the `track.write` capability.
 
@@ -417,3 +469,29 @@ Requires the `track.write` capability.
 #### Returns
 
 `Promise`\<`void`\>
+
+***
+
+### ungroup()
+
+```ts
+ungroup(params?, options?): Promise<TrackUngroupResult>;
+```
+
+Promote a Group Track's children to its parent and return their new placements.
+
+Requires the `track.write` capability.
+
+#### Parameters
+
+##### params?
+
+[`TrackUngroupParams`](TrackUngroupParams.md)
+
+##### options?
+
+[`MutatingCallOptions`](MutatingCallOptions.md)
+
+#### Returns
+
+`Promise`\<[`TrackUngroupResult`](TrackUngroupResult.md)\>

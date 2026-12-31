@@ -57,7 +57,7 @@ Current display name — enough to render a human-readable label without a secon
 optional trackType?: string;
 ```
 
-One of: Sing, Instrument, GenericMidi, Audio, Video, Marker, Chord, Empty, or Master. Absent on a miss.
+One of: Sing, Instrument, GenericMidi, Audio, Group, Video, Marker, Chord, Unsupported (a track a newer version of Studio made), Empty, or Master. Absent on a miss.
 
 #### trackUuid?
 

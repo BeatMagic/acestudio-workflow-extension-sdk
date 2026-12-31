@@ -30,7 +30,7 @@ export type SdkErrorCode =
    * short.
    */
   | "MALFORMED_PAYLOAD"
-  /** The host speaks a different major of the bridge wire itself. */
+  /** The SDK and the host share no version of the bridge wire itself. */
   | "PROTOCOL_VERSION_MISMATCH"
   /** A local deadline expired, or the caller's `AbortSignal` fired. */
   | "TIMEOUT";
@@ -67,7 +67,7 @@ export interface BridgeErrorDetails {
   PROTOCOL_VERSION_MISMATCH: {
     /** The bridge protocol version this SDK speaks. */
     expected: number;
-    /** The version the host said it accepted. */
+    /** The version the host accepted, or the newest it speaks when it refused. */
     actual: number;
   };
 }

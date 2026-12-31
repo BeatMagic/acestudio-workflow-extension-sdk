@@ -127,7 +127,7 @@ optional soundSource?: {
   modelName?: string;
   name?: string;
   nativeLanguage?: string;
-  origin?: "cloned" | "premade" | "community" | "blended";
+  origin?: "customized" | "cloned" | "premade" | "community" | "blended";
   ref?: string;
   saveState?: "unmixed" | "unsaved" | "saved" | "changed";
   seedCount?: number;
@@ -247,7 +247,7 @@ Full English name of the language this source sings natively -- what its trainin
 #### origin?
 
 ```ts
-optional origin?: "cloned" | "premade" | "community" | "blended";
+optional origin?: "customized" | "cloned" | "premade" | "community" | "blended";
 ```
 
 Where a sound source comes from: the Voice Library's tabs, which is how a user thinks about it, and the project file's `group` discriminator spelled in words. An external instrument has none — it comes from the plugin scan, not from the account's library.

@@ -14,6 +14,16 @@ The audio clip to split, by id. Its stem tracks are inserted below its source tr
 
 ***
 
+### from?
+
+```ts
+optional from?: number;
+```
+
+Where the part to split starts, in ticks. Defaults to the clip's start. A span reaching past either edge of the clip splits the part inside it, as the panel splits the part of a clip its selection covers.
+
+***
+
 ### mode?
 
 ```ts
@@ -30,7 +40,7 @@ Which stem set a split produces — the Stem Splitter panel's four choices. `bas
 optional prompt?: string;
 ```
 
-Which sound to isolate, in words ("just the horns"). **`mode` "customized" only**, and required there.
+Which sound to isolate, in words ("just the horns"). **`mode` "customized" only**, and required there: a prompt that is blank once trimmed names no sound and is refused.
 
 ***
 
@@ -41,3 +51,13 @@ optional removeReverb?: boolean;
 ```
 
 Strip reverb from the separated vocal. Off by default. **"basic" and "professional" only** — the two fine-grained modes do not support it.
+
+***
+
+### to?
+
+```ts
+optional to?: number;
+```
+
+Where the part to split ends (exclusive), in ticks. Defaults to the clip's end.

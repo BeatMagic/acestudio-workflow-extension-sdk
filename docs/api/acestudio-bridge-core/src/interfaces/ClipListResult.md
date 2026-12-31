@@ -62,7 +62,7 @@ optional audioMedia?: {
 };
 ```
 
-The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a Video clip: which file it plays, whether that file has loaded, and how its visible region is trimmed out of the source. Not every `ClipVideoMedia` field has a counterpart here: `muted` and `hasAudio` are video-specific concepts (an audio clip's silence is its gain and its `enabled` flag, not a detached-embedded-audio state), and `libraryAsset` has no audio counterpart at all — an audio clip never carries a Library asset reference: the MV drop resolves the active version once and binds a plain file, so there is no `stableId` for a caller to map back to.
+The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a Video clip: which file it plays, whether that file has loaded, and how its visible region is trimmed out of the source. Present only for an Audio clip. Not every `ClipVideoMedia` field has a counterpart here: `muted` and `hasAudio` are video-specific concepts (an audio clip's silence is its gain and its `enabled` flag, not a detached-embedded-audio state), and `libraryAsset` has no audio counterpart at all — an audio clip never carries a Library asset reference: the MV drop resolves the active version once and binds a plain file, so there is no `stableId` for a caller to map back to.
 
 ##### audioMedia.clipInSec
 
@@ -70,7 +70,7 @@ The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a
 clipInSec: number;
 ```
 
-The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, for the reason [`ClipVideoMedia`]'s `clipInSec` gives (ADR 0069 §1). 0 for an untrimmed clip, and when no source window is knowable (a streaming clip before its download commits a local file, or a clip whose source length has not been established). Read off the clip's stored source window, because a warp-following audio clip's Second geometry is OUTPUT seconds under the map (ADR 0117 §6); a clip playing at its native rate falls back to the visible region's source-seconds offset, where output-local seconds ARE source seconds.
+The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, for the reason [`ClipVideoMedia`]'s `clipInSec` gives (ADR 0069 §1). 0 for an untrimmed clip, and when no source window is knowable (a streaming clip before its download commits a local file, or a clip whose source length has not been established). Source seconds, not the clip's own: on a warped or stretched clip this is the moment of the source its start plays, read through the warp. Counted in the direction the clip plays, so on a reversed clip from the source's end.
 
 ##### audioMedia.loadingState
 
@@ -86,7 +86,7 @@ Audio load state: `not_loaded`, `loaded_success`, or `loaded_failed` — the sam
 sourceDurationSec: number;
 ```
 
-The source file's own length in seconds, on the source-media axis — not the clip's editable canvas, which a remote audio import may grow past the source, and not the clip's visible duration, which a warp-following clip reports as OUTPUT seconds under the map (ADR 0117 §6). 0 when no source length is known: a source that has not yielded decoded audio yet, or a stream that has not finished buffering. Read off the warp model's recorded length for a warp-following clip, and off the audio backend's decoded length for a native-rate one (fresher than the model's record after a sample replacement), where output-local seconds ARE source seconds.
+The source file's own length in seconds, on the source-media axis — not the clip's editable canvas, which a remote audio import may grow past the source. 0 when no source length is known: a source that has not yielded decoded audio yet, or a stream that has not finished buffering. Read off the audio backend's decoded length, which stays fresher than any stored record after a sample replacement.
 
 ##### audioMedia.sourcePath
 
@@ -174,7 +174,7 @@ Whether the clip is enabled. A disabled clip is skipped at playback and export; 
 nativeUnit: "tick" | "second";
 ```
 
-Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native.
+Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native.
 
 #### noteCount?
 
@@ -200,7 +200,7 @@ optional videoMedia?: {
 };
 ```
 
-The media a Video clip points at — the half of a clip's identity its geometry does not carry: which file it shows, which Library asset it references, whether its embedded audio is silent, and how its visible region is trimmed out of the source. On `clip list`'s rows as well as `clip get`, so a caller mirroring the timeline does not need one `clip get` per clip. A still image is placed as a Video clip.
+The media a Video clip points at — the half of a clip's identity its geometry does not carry: which file it shows, which Library asset it references, whether its embedded audio is silent, and how its visible region is trimmed out of the source. Present only for a clip that HAS video media — a Video clip, which is also how a still image is placed. Reported on `clip list`'s rows as well as by `clip get`, so a caller mirroring the timeline does not need one `clip get` per clip.
 
 ##### videoMedia.clipInSec
 

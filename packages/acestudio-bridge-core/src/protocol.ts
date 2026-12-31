@@ -11,19 +11,26 @@
  */
 
 /**
- * The bridge protocol version this SDK speaks — the framing and RPC shape,
- * distinct from the contract surface version the bindings carry. A host
- * accepting a different major fails the handshake.
+ * The newest bridge protocol version this SDK speaks — the framing and RPC shape,
+ * distinct from the contract surface version the bindings carry. The session runs
+ * on the newest version both ends speak.
  *
  * @remarks
- * Mirrors `kCoreSessionProtocolVersion` on the Studio side — one integer for the
- * whole core seam, which `WorkflowExtensionHandshake::kProtocolVersion` is an alias
- * of. The value is a major and any difference is a mismatch: there is no minor for a
- * host to tolerate, so this must track that constant exactly.
+ * Follows `kCoreSessionProtocolVersion` on the Studio side. It goes up only for a
+ * change the other side cannot live with; an addition leaves it alone.
  *
  * @public
  */
 export const PROTOCOL_VERSION = 2;
+
+/**
+ * The oldest bridge protocol version this SDK still speaks. A new protocol raises
+ * {@link PROTOCOL_VERSION} and leaves this where it is for as long as a supported
+ * ACE Studio speaks nothing newer.
+ *
+ * @public
+ */
+export const OLDEST_PROTOCOL_VERSION = 2;
 
 /**
  * The error object a JSON-RPC peer answers with in place of a result. The host

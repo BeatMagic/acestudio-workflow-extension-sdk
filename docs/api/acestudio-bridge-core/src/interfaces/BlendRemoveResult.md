@@ -110,7 +110,7 @@ How far a track's voice mix has travelled from the stock voice it was mounted as
 seedCount: number;
 ```
 
-How many seeds the recipe holds. On a track this is never zero: every voice is a recipe of seeds, and an ordinary one is a recipe of exactly one — so a stock voice already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted.
+How many seeds the recipe holds. A stock voice is a recipe of exactly one, so it already names its seed, and `saveState` rather than this count is what says whether the recipe has been adjusted. It can be zero: `blend remove` may take the last seed out, as the Sound source panel's Delete may.
 
 ***
 

@@ -36,7 +36,7 @@ Requires the `soundsource.read` capability.
 list(params?, options?): Promise<SoundSourceListResult>;
 ```
 
-List every sound source you can put on a track: voices, choirs, instruments, ensembles, external instruments.
+List the sound sources on offer for a track: voices, choirs, instruments, ensembles, external instruments. A pre-made voice the Voice Library no longer offers is left out; `sound-source load` still loads it by name or ref.
 
 Requires the `soundsource.read` capability.
 

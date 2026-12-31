@@ -4,10 +4,26 @@ Every published operation, grouped by domain. A connection's client implements t
 
 ## Properties
 
+### app
+
+```ts
+readonly app: AppOperations;
+```
+
+***
+
 ### audioPlugin
 
 ```ts
 readonly audioPlugin: AudioPluginOperations;
+```
+
+***
+
+### automation
+
+```ts
+readonly automation: AutomationOperations;
 ```
 
 ***
@@ -148,6 +164,14 @@ readonly instrument: InstrumentOperations;
 
 ***
 
+### instrumentparam
+
+```ts
+readonly instrumentparam: InstrumentparamOperations;
+```
+
+***
+
 ### job
 
 ```ts
@@ -264,6 +288,14 @@ readonly ui: UiOperations;
 
 ```ts
 readonly vocalparam: VocalparamOperations;
+```
+
+***
+
+### vocalpitch
+
+```ts
+readonly vocalpitch: VocalpitchOperations;
 ```
 
 ***

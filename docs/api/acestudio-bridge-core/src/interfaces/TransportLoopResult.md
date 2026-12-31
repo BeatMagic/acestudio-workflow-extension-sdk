@@ -60,7 +60,7 @@ Whether a loop region has been configured at all.
 nativeUnit: "tick";
 ```
 
-The unit the loop region is authoritative in. Always `tick`: `Project::loop()` stores the bounds as ticks, so the seconds reported beside them are conversions under the current tempo curve.
+The unit the loop region is authoritative in. Always `tick`: the project stores the loop bounds as ticks, so the seconds reported beside them are conversions under the current tempo curve.
 
 ***
 

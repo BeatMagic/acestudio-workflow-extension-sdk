@@ -103,7 +103,9 @@ export interface ExtensionManifest {
     readonly icon?: string;
     readonly id: string;
     readonly lifecycle: ExtensionLifecycle;
+    readonly minStudioVersion?: `${number}.${number}.${number}`;
     readonly name: string;
+    readonly optionalCapabilities?: readonly RequestedCapability[];
     readonly publisher: string;
     readonly version: string;
 }
@@ -160,7 +162,9 @@ export const MANIFEST_FILENAME = "manifest.json";
 export const MANIFEST_VERSION = 1;
 
 // @public
-export type ManifestClient<M extends ExtensionManifest> = ScopedBindings<M["capabilities"][number]>;
+export type ManifestClient<M extends ExtensionManifest> = ScopedBindings<M["capabilities"][number] | (M extends {
+    readonly optionalCapabilities: readonly (infer T extends RequestedCapability)[];
+} ? T : never)>;
 
 // @public
 export interface ManifestJson extends ExtensionManifest {

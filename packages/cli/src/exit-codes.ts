@@ -37,8 +37,13 @@ const SERVICE_CODE_EXITS: Readonly<Record<string, ExitCode>> = {
   "elevated-tier-conflict": ExitCode.IdentityRefused,
   "privilege-not-official": ExitCode.IdentityRefused,
   "update-continuity": ExitCode.IdentityRefused,
+  "release-not-granted": ExitCode.IdentityRefused,
+  "release-not-official": ExitCode.IdentityRefused,
   "rate-limited": ExitCode.RateLimited,
+  "quota-exceeded": ExitCode.RateLimited,
   "bundle-too-large": ExitCode.BundleTooLarge,
+  "too-many-files": ExitCode.BundleTooLarge,
+  "file-list-too-large": ExitCode.BundleTooLarge,
   "manifest-invalid": ExitCode.ManifestInvalid,
   "invalid-extension-id": ExitCode.ManifestInvalid,
   "reverse-domain-id": ExitCode.ManifestInvalid,
@@ -48,6 +53,10 @@ const SERVICE_CODE_EXITS: Readonly<Record<string, ExitCode>> = {
   // reaches the wire past the same local check, so seeing this means the two
   // rules have drifted — but it is still an id-validation failure.
   "bad-slug": ExitCode.ManifestInvalid,
+  // The registry's verdict on a bundle, where this CLI would say the same.
+  "not-signed": ExitCode.VerifyFailed,
+  "invalid-signature": ExitCode.VerifyFailed,
+  "files-mismatch": ExitCode.VerifyFailed,
 };
 
 export function exitForServiceCode(code: string): ExitCode {

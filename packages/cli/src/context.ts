@@ -15,7 +15,9 @@ export interface Ctx {
   cwd: string;
   /** A real interactive TTY where prompting is allowed (not `-y`, not CI). */
   interactive: boolean;
-  /** Overrides where the trust-registry cache is kept (tests). */
+  /** Overrides where the trust-registry cache and the unfinished uploads are kept (tests). */
   appDataDir?: string;
   prompter: Prompter;
+  /** Waits before something is tried again. Rejects when the signal fires. */
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
 }

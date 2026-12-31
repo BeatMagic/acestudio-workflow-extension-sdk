@@ -5,7 +5,7 @@ import {
   generateSigningKey,
   utf8Encode,
 } from "@timedomain/workflowext-signed-json";
-import { verifySignedBundle, type TrustedRoot } from "@timedomain/workflowext-verifier";
+import { SIGNATURE_BLOCK_PATH, verifySignatureBlock, verifySignedBundle, type TrustedRoot } from "@timedomain/workflowext-verifier";
 import type { SignatureBlockPayload } from "@timedomain/workflowext-wire-schemas";
 import {
   buildSignedBundle,
@@ -184,5 +184,32 @@ describe("verifySignedBundle — the client's conclusion (ADR 0089 §4-5)", () =
     const bundle = await buildSignedBundle(keys, files);
     const verdict = await verifySignedBundle(bundle, roots);
     expect(verdict.ok).toBe(true);
+  });
+});
+
+describe("verifySignatureBlock — for a bundle too big to pass as bytes", () => {
+  async function blockListing(paths: Iterable<string>): Promise<Uint8Array> {
+    const listed: Record<string, string> = {};
+    for (const path of paths) listed[path] = "0".repeat(64);
+    const bundle = await buildSignedBundle(keys, [], { files: listed });
+    return bundle.find((file) => file.path === SIGNATURE_BLOCK_PATH)!.bytes;
+  }
+
+  it("accepts the block of a bundle with 100,000 files", async () => {
+    const paths = Array.from({ length: 100_000 }, (_, i) => `assets/samples/kit-${i % 500}/sample-${i}.wav`);
+    const verdict = await verifySignatureBlock(await blockListing(paths), trustedRoots);
+    expect(verdict.ok).toBe(true);
+    if (!verdict.ok) return;
+    expect(Object.keys(verdict.payload.files)).toHaveLength(100_000);
+  });
+
+  it("judges the block and leaves the files to the caller", async () => {
+    const block = await blockListing(["manifest.json"]);
+    expect(await verifySignatureBlock(block, trustedRoots)).toMatchObject({ ok: true });
+    expect(await verifySignatureBlock(block, [])).toMatchObject({ ok: false, reason: "bad-chain" });
+    expect(await verifySignatureBlock(utf8Encode("not json"), trustedRoots)).toMatchObject({
+      ok: false,
+      reason: "malformed-block",
+    });
   });
 });

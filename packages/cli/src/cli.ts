@@ -10,6 +10,7 @@ const code = await run({
   err: (text) => void stderr.write(text),
   stdinIsTTY: stdin.isTTY === true,
   stdoutIsTTY: stdout.isTTY === true,
+  stderrIsTTY: stderr.isTTY === true,
 });
 
 exit(code);

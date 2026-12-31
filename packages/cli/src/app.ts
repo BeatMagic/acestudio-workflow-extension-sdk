@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs, UsageError } from "./args";
 import {
   cmdLogin,
   cmdLogout,
   cmdPack,
+  cmdRelease,
   cmdSign,
   cmdSubmit,
   cmdVerify,
@@ -28,8 +30,12 @@ export interface RunDeps {
   prompter?: Prompter;
   stdinIsTTY?: boolean;
   stdoutIsTTY?: boolean;
-  /** Overrides where service-alias config and the trust-registry cache live (tests). */
+  /** Whether to show progress. */
+  stderrIsTTY?: boolean;
+  /** Overrides where service-alias config, the trust-registry cache and unfinished uploads live (tests). */
   configDir?: string;
+  /** Overrides the wait before something is tried again (tests). */
+  sleep?: Ctx["sleep"];
 }
 
 const USAGE = `aceworkflow — the ACE Studio workflow-extension toolchain
@@ -39,6 +45,11 @@ Bundles:
   aceworkflow submit <bundle.aceworkflow> [-o <out>] [--ad-hoc]
   aceworkflow verify <bundle.aceworkflow> [--roots <file>]
   aceworkflow sign   <dir|bundle> [-o <out>] [--ad-hoc] [--no-verify] [--roots <file>]
+  aceworkflow release <signed bundle> --channel test|production [--install-if-missing]
+
+A bundle may be of any size. If an upload is interrupted, run the same command
+again to continue it. release is for ACE Studio's own extensions: it makes a
+signed bundle the version that Studio installs by itself.
 
 Ad-hoc signing needs no account: the developer id comes from the manifest, and
 the credential is minted on first use. Running login --ad-hoc once makes it the
@@ -53,7 +64,7 @@ Credentials:
 Global options:
   --service <url>   target a specific signing service (default: production)
   --token <bearer>  use this credential for one command, without storing it
-  --roots <file>    trust anchor for verify and sign self-verify (default: embedded)
+  --roots <file>    trust anchor for verify, sign and release (default: embedded)
   --json            emit a machine-readable result object on stdout
   --quiet           print only the final result or error
   -y, --yes         never prompt (assume non-interactive)
@@ -121,7 +132,10 @@ export async function run(deps: RunDeps): Promise<number> {
     return ExitCode.Usage;
   }
 
-  const reporter = new Reporter({ json: options.json, quiet: options.quiet }, { out: deps.out, err: deps.err });
+  const reporter = new Reporter(
+    { json: options.json, quiet: options.quiet, terminal: deps.stderrIsTTY ?? false },
+    { out: deps.out, err: deps.err },
+  );
 
   // Only read the config file when there is an override to resolve — the
   // default (production) path touches no disk.
@@ -159,6 +173,7 @@ export async function run(deps: RunDeps): Promise<number> {
     cwd: deps.cwd,
     interactive,
     prompter: deps.prompter ?? stdioPrompter(),
+    sleep: deps.sleep ?? ((ms, signal) => delay(ms, undefined, signal !== undefined ? { signal } : {})),
     ...(deps.configDir !== undefined ? { appDataDir: deps.configDir } : {}),
   };
 
@@ -172,6 +187,8 @@ export async function run(deps: RunDeps): Promise<number> {
         return await cmdVerify(ctx);
       case "sign":
         return await cmdSign(ctx);
+      case "release":
+        return await cmdRelease(ctx);
       case "login":
         return await cmdLogin(ctx);
       case "logout":

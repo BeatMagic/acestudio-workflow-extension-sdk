@@ -33,4 +33,4 @@ export {
   type TrustFileRejectReason,
 } from "./trust-files.js";
 export type { BundleVerdict, RejectReason, TrustedRoot } from "./verdict.js";
-export { verifySignedBundle } from "./verifier.js";
+export { verifySignatureBlock, verifySignedBundle } from "./verifier.js";

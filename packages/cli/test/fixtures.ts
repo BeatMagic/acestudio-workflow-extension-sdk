@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, open, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createCertificate,
   createSignedEnvelope,
   fromHex,
   importSigningKeyFromSeed,
-  sha256Hex,
   toBase64,
   utf8Encode,
   type SigningKey,
@@ -16,7 +19,7 @@ import {
   type TrustTier,
 } from "@timedomain/workflowext-wire-schemas";
 import type { TrustedRoot } from "@timedomain/workflowext-verifier";
-import type { ZipFile } from "../src/bundle/zip";
+import { ZipWriter } from "../src/bundle/zip-writer";
 
 // Throwaway RFC 8032 test seeds — no shipped client ever trusts these.
 const ROOT_SEED = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
@@ -47,35 +50,78 @@ export function rootsOf(signer: TestSigner): TrustedRoot[] {
   return [{ keyId: "root-1", publicKey: signer.root.publicKey }];
 }
 
-/**
- * Signs a set of unsigned bundle files exactly the way the service does:
- * hash every file, sort the map, sign the payload with the intermediate, and
- * append `_signature/block.json`. Returns the full signed file set.
- */
-export async function signFiles(
-  signer: TestSigner,
-  files: readonly ZipFile[],
-  identity: { extensionId: string; developerId: string; version: string },
-): Promise<ZipFile[]> {
-  const fileMap: Record<string, string> = {};
-  for (const file of files) fileMap[file.path] = await sha256Hex(file.bytes);
-  const sorted: Record<string, string> = {};
-  for (const path of Object.keys(fileMap).sort()) sorted[path] = fileMap[path]!;
+export interface ZipFile {
+  path: string;
+  bytes: Uint8Array;
+}
 
+export interface Identity {
+  extensionId: string;
+  developerId: string;
+  version: string;
+}
+
+export function sha256(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** The bytes of `_signature/block.json` for these file hashes, made the way the service makes them. */
+export async function signBlock(
+  signer: TestSigner,
+  files: Readonly<Record<string, string>>,
+  identity: Identity,
+): Promise<Uint8Array> {
   const payload: SignatureBlockPayload = {
     format: SIGNATURE_BLOCK_FORMAT,
     formatVersion: 1,
-    extensionId: identity.extensionId,
-    developerId: identity.developerId,
+    ...identity,
     class: "registered",
-    version: identity.version,
     signedAt: FIXTURE_SIGNED_AT,
-    files: sorted,
+    files: Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1))),
   };
   const envelope = await createSignedEnvelope(signer.intermediate.privateKey, utf8Encode(JSON.stringify(payload)), [
     signer.intermediateCertificate,
   ]);
-  return [...files, { path: "_signature/block.json", bytes: utf8Encode(JSON.stringify(envelope)) }];
+  return utf8Encode(JSON.stringify(envelope));
+}
+
+/** The files of an unsigned bundle with the signature block added. */
+export async function signFiles(
+  signer: TestSigner,
+  files: readonly ZipFile[],
+  identity: Identity,
+): Promise<ZipFile[]> {
+  const hashes = Object.fromEntries(files.map(({ path, bytes }) => [path, sha256(bytes)]));
+  return [...files, { path: "_signature/block.json", bytes: await signBlock(signer, hashes, identity) }];
+}
+
+/** Writes an archive of these files, in this order, and calls `use` with its path. */
+export async function withZipOf<T>(
+  files: readonly ZipFile[],
+  modifiedAt: number,
+  use: (path: string) => Promise<T>,
+): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), "aceworkflow-zip-"));
+  try {
+    const path = join(dir, "bundle.aceworkflow");
+    const file = await open(path, "wx");
+    try {
+      const writer = new ZipWriter(file);
+      for (const { path: name, bytes } of files) {
+        await writer.add(name, { size: bytes.length, read: () => [bytes] }, modifiedAt);
+      }
+      await writer.finish();
+    } finally {
+      await file.close();
+    }
+    return await use(path);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+export function zipOf(files: readonly ZipFile[], modifiedAt = 0): Promise<Buffer> {
+  return withZipOf(files, modifiedAt, (path) => readFile(path));
 }
 
 export function rootsFileContent(signer: TestSigner): string {

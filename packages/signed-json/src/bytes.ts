@@ -7,7 +7,24 @@ export function utf8Decode(bytes: Uint8Array): string {
 }
 
 // Wire encoding is standard-alphabet base64 with padding (the schemas pin it).
-const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const IS_BASE64_CODE = new Uint8Array(128);
+for (const character of BASE64_ALPHABET) IS_BASE64_CODE[character.charCodeAt(0)] = 1;
+
+/**
+ * A scan, not a regular expression: a signature block listing 100,000 files has
+ * millions of characters, on which the expression's repeated group overflows
+ * the stack.
+ */
+function isPaddedBase64(text: string): boolean {
+  if (text.length % 4 !== 0) return false;
+  const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
+  for (let i = 0; i < text.length - padding; i++) {
+    // Past the end of the table reads as undefined, which refuses non-ASCII too.
+    if (IS_BASE64_CODE[text.charCodeAt(i)] !== 1) return false;
+  }
+  return true;
+}
 
 export function toBase64(bytes: Uint8Array): string {
   // Build the binary string in chunks: per-byte `+=` is O(n^2) in most
@@ -22,7 +39,7 @@ export function toBase64(bytes: Uint8Array): string {
 }
 
 export function fromBase64(text: string): Uint8Array {
-  if (!BASE64_PATTERN.test(text)) {
+  if (!isPaddedBase64(text)) {
     throw new Error("malformed base64");
   }
   const binary = atob(text);

@@ -49,7 +49,6 @@ export interface SignatureRequest {
 
 export interface ReleaseRequest {
   extensionId: string;
-  channel: string;
   bundleSha256: string;
   bundleSize: number;
   installIfMissing: boolean;

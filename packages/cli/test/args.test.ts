@@ -24,9 +24,9 @@ describe("parseArgs", () => {
     expect(parsed.options.adHoc).toBe(true);
   });
 
-  it("reads where to release to", () => {
-    const { options } = parseArgs(["release", "b.aceworkflow", "--channel", "test", "--install-if-missing"]);
-    expect(options).toMatchObject({ channel: "test", installIfMissing: true });
+  it("reads whether to install a release where it is missing", () => {
+    const { options } = parseArgs(["release", "b.aceworkflow", "--install-if-missing"]);
+    expect(options).toMatchObject({ installIfMissing: true });
   });
 
   it("rejects an unknown option", () => {

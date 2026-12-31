@@ -36,8 +36,7 @@ import { ExitCode } from "../src/exit-codes";
  * registered path.
  *
  * The release tests need `ACEWORKFLOW_E2E_RELEASE_TOKEN`, a token that may
- * submit, and release `acestudio.e2e-dir` and `acestudio.e2e-zip` on the test
- * channel. They leave releases behind, so they are for a local service.
+ * submit, and release `acestudio.e2e-dir` and `acestudio.e2e-zip`. They leave releases behind, so they are for a local service.
  */
 const ENABLED = process.env.ACEWORKFLOW_E2E === "1";
 const RELEASE_TOKEN = process.env.ACEWORKFLOW_E2E_RELEASE_TOKEN;
@@ -141,7 +140,7 @@ describe.skipIf(!ENABLED || RELEASE_TOKEN === undefined)("release to a live regi
   async function signAndRelease(input: string): Promise<void> {
     const signed = join(dir, "signed.aceworkflow");
     await aceworkflow(["sign", input, "-o", signed], env);
-    const transcript = await aceworkflow(["release", signed, "--channel", "test"], env);
+    const transcript = await aceworkflow(["release", signed], env);
     expect(transcript).toMatch(/released acestudio\.e2e-\w+ 0\.0\.1 to test/);
   }
 

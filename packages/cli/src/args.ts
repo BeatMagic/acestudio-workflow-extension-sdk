@@ -5,7 +5,6 @@ export interface CliOptions {
   out?: string;
   roots?: string;
   token?: string;
-  channel?: string;
   json: boolean;
   quiet: boolean;
   yes: boolean;
@@ -91,9 +90,6 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         break;
       case "--token":
         options.token = takeValue();
-        break;
-      case "--channel":
-        options.channel = takeValue();
         break;
       case "--install-if-missing":
         noValue();

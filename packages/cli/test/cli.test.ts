@@ -712,18 +712,16 @@ describe("release", () => {
     service!.origin,
     "--token",
     "wxst_test",
-    "--channel",
-    "test",
     ...more,
   ];
 
-  it("uploads a signed bundle and says where it was released", async () => {
+  it("uploads a signed bundle and says what was released", async () => {
     const svc = await startService({ partSize: 200 });
     const bundle = await makeSignedBundle();
     const bytes = await readFile(bundle);
     const argv = releaseArgs(bundle, "--roots", await rootsFile(), "--install-if-missing", "--json");
     expect(await run(deps(argv)), out.join("")).toBe(ExitCode.Success);
-    const request = { extensionId: "team.demo", channel: "test", bundleSha256: sha256(bytes) };
+    const request = { extensionId: "team.demo", bundleSha256: sha256(bytes) };
     expect(svc.releaseRequests).toEqual([{ ...request, bundleSize: bytes.length, installIfMissing: true }]);
     expect(svc.uploaded[0]!.equals(bytes)).toBe(true);
     expect(jsonOutput()).toEqual({ command: "release", ...request, version: "1.2.0", sequence: 7, offered: true });
@@ -736,7 +734,7 @@ describe("release", () => {
     svc.requests.length = 0;
     expect(await run(deps(argv))).toBe(ExitCode.Success);
     expect(svc.requests).toEqual(["POST /releases"]);
-    expect(out.join("")).toContain("released team.demo 1.2.0 to test\n");
+    expect(out.join("")).toContain("released team.demo 1.2.0\n");
   });
 
   it("repeats a request that could not be answered", async () => {
@@ -769,16 +767,10 @@ describe("release", () => {
     expect(svc.requests).toEqual([]);
   });
 
-  it.each([[[]], [["--channel", "beta"]]])("needs a channel that exists: %j", async (channel) => {
-    const code = await run(deps(["release", await makeSignedBundle(), "--token", "wxst_test", ...channel]));
-    expect(code).toBe(ExitCode.Usage);
-    expect(err.join("")).toContain("--channel test or --channel production");
-  });
-
   it("never mints an identity, which could not release", async () => {
     const svc = await startService();
     await run(deps(["login", "--ad-hoc", "--service", svc.origin]));
-    const argv = ["release", await makeSignedBundle(), "--channel", "test", "--service", svc.origin];
+    const argv = ["release", await makeSignedBundle(), "--service", svc.origin];
     expect(await run(deps(argv))).toBe(ExitCode.MissingCredential);
     expect(await run(deps([...argv, "--ad-hoc"]))).toBe(ExitCode.Usage);
     expect(svc.mints).toEqual([]);

@@ -32,7 +32,27 @@ export async function verifySignedBundle(
     return { ok: false, reason: "missing-signature-block" };
   }
 
-  const envelope = parseEnvelope(block.bytes);
+  const verdict = await verifySignatureBlock(block.bytes, trustedRoots);
+  if (!verdict.ok) return verdict;
+
+  const coverage = checkCoverage(await digestFiles(archive), verdict.payload.files);
+  if (!coverage.ok) {
+    return { ok: false, reason: coverage.reason, detail: coverage.detail };
+  }
+  return verdict;
+}
+
+/**
+ * The part of the verdict that needs only the bytes of `_signature/block.json`.
+ * An accepted block says what was signed, not that a bundle matches it: that
+ * takes `checkCoverage` over the hash of every file, each path occurring once.
+ * For a bundle too big to be handed over as bytes.
+ */
+export async function verifySignatureBlock(
+  blockBytes: Uint8Array,
+  trustedRoots: TrustedRoot[],
+): Promise<BundleVerdict> {
+  const envelope = parseEnvelope(blockBytes);
   if (envelope === null) {
     return { ok: false, reason: "malformed-block" };
   }
@@ -56,12 +76,5 @@ export async function verifySignedBundle(
   if (payload.signedAt < chain.certificate.validFrom) {
     return { ok: false, reason: "signer-not-yet-valid" };
   }
-
-  const digests = await digestFiles(archive);
-  const coverage = checkCoverage(digests, payload.files);
-  if (!coverage.ok) {
-    return { ok: false, reason: coverage.reason, detail: coverage.detail };
-  }
-
   return { ok: true, payload };
 }

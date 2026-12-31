@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs, UsageError } from "./args";
 import {
@@ -19,6 +18,7 @@ import { ExitCode } from "./exit-codes";
 import { stdioPrompter, type Prompter } from "./prompt";
 import { Reporter } from "./reporter";
 import { resolveService, ServiceUrlError } from "./service";
+import { version } from "./version";
 
 export interface RunDeps {
   argv: readonly string[];
@@ -80,17 +80,6 @@ installed:
 function isCI(env: NodeJS.ProcessEnv): boolean {
   const ci = env.CI;
   return ci !== undefined && ci !== "" && ci !== "0" && ci.toLowerCase() !== "false";
-}
-
-function version(): string {
-  try {
-    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8")) as {
-      version?: string;
-    };
-    return pkg.version ?? "0.0.0";
-  } catch {
-    return "0.0.0";
-  }
 }
 
 /**

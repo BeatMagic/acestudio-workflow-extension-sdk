@@ -69,7 +69,7 @@ One row per head note, in pattern order. Notes storing no breath are included, b
 drawnSec: number;
 ```
 
-The remainder the visibility gate tests: the walled request less the overlap. `\<= 0` on a breath the consonants cover completely, and below `kBreathHiddenBelowSec` (0.05s) the breath is not sent — which is the one case where this is not simply `effectiveSec` less `overlapSec`, since `effectiveSec` has gone to 0 and this still says how far under the gate it fell. It is what the panel paints, and it is never what goes on the wire.
+The remainder the visibility gate tests: the walled request less the overlap. `\<= 0` on a breath the consonants cover completely, and below 0.05s the breath is not sent — which is the one case where this is not simply `effectiveSec` less `overlapSec`, since `effectiveSec` has gone to 0 and this still says how far under the gate it fell. It is what the panel paints, and it is never what goes on the wire.
 
 #### effectiveSec
 

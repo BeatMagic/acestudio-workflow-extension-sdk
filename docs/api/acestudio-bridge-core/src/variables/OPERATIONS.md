@@ -2,6 +2,16 @@
 
 ```ts
 const OPERATIONS: readonly [{
+  capability: "app.state";
+  domain: "app";
+  fingerprintPrecondition: false;
+  method: "awaitingUser";
+  mutating: false;
+  path: "app awaiting-user";
+  takesParams: false;
+  ungated: false;
+  wire: "app.awaitingUser";
+}, {
   capability: "audioplugin.write";
   domain: "audio-plugin";
   fingerprintPrecondition: true;
@@ -282,6 +292,26 @@ const OPERATIONS: readonly [{
   ungated: false;
   wire: "audioPlugin.setState";
 }, {
+  capability: "audioplugin.write";
+  domain: "audio-plugin";
+  fingerprintPrecondition: false;
+  method: "sidechainSet";
+  mutating: true;
+  path: "audio-plugin sidechain set";
+  takesParams: true;
+  ungated: false;
+  wire: "audioPlugin.sidechain.set";
+}, {
+  capability: "audioplugin.read";
+  domain: "audio-plugin";
+  fingerprintPrecondition: false;
+  method: "sidechainSources";
+  mutating: false;
+  path: "audio-plugin sidechain sources";
+  takesParams: true;
+  ungated: false;
+  wire: "audioPlugin.sidechain.sources";
+}, {
   capability: "audioplugin.read";
   domain: "audio-plugin";
   fingerprintPrecondition: false;
@@ -291,6 +321,136 @@ const OPERATIONS: readonly [{
   takesParams: true;
   ungated: false;
   wire: "audioPlugin.slots";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: false;
+  method: "batch";
+  mutating: true;
+  path: "automation batch";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.batch";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: true;
+  method: "clear";
+  mutating: true;
+  path: "automation clear";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.clear";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: true;
+  method: "copy";
+  mutating: true;
+  path: "automation copy";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.copy";
+}, {
+  capability: "automation.read";
+  domain: "automation";
+  fingerprintPrecondition: false;
+  method: "list";
+  mutating: false;
+  path: "automation list";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.list";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: true;
+  method: "offset";
+  mutating: true;
+  path: "automation offset";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.offset";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: true;
+  method: "ramp";
+  mutating: true;
+  path: "automation ramp";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.ramp";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: true;
+  method: "reEnable";
+  mutating: true;
+  path: "automation re-enable";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.reEnable";
+}, {
+  capability: "automation.read";
+  domain: "automation";
+  fingerprintPrecondition: false;
+  method: "read";
+  mutating: false;
+  path: "automation read";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.read";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: true;
+  method: "removePoint";
+  mutating: true;
+  path: "automation remove-point";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.removePoint";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: true;
+  method: "setPoint";
+  mutating: true;
+  path: "automation set-point";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.setPoint";
+}, {
+  capability: "automation.read";
+  domain: "automation";
+  fingerprintPrecondition: false;
+  method: "targets";
+  mutating: false;
+  path: "automation targets";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.targets";
+}, {
+  capability: "automation.read";
+  domain: "automation";
+  fingerprintPrecondition: false;
+  method: "value";
+  mutating: false;
+  path: "automation value";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.value";
+}, {
+  capability: "automation.write";
+  domain: "automation";
+  fingerprintPrecondition: true;
+  method: "write";
+  mutating: true;
+  path: "automation write";
+  takesParams: true;
+  ungated: false;
+  wire: "automation.write";
 }, {
   capability: "voice.write";
   domain: "blend";
@@ -672,6 +832,16 @@ const OPERATIONS: readonly [{
   ungated: false;
   wire: "clip.move";
 }, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "normalize";
+  mutating: true;
+  path: "clip normalize";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.normalize";
+}, {
   capability: "clip.read";
   domain: "clip";
   fingerprintPrecondition: false;
@@ -725,6 +895,16 @@ const OPERATIONS: readonly [{
   capability: "clip.write";
   domain: "clip";
   fingerprintPrecondition: false;
+  method: "setAnalyzedBpm";
+  mutating: true;
+  path: "clip set-analyzed-bpm";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.setAnalyzedBpm";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
   method: "setEnabled";
   mutating: true;
   path: "clip set-enabled";
@@ -741,6 +921,16 @@ const OPERATIONS: readonly [{
   takesParams: true;
   ungated: false;
   wire: "clip.setFades";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "setFormant";
+  mutating: true;
+  path: "clip set-formant";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.setFormant";
 }, {
   capability: "clip.write";
   domain: "clip";
@@ -765,12 +955,132 @@ const OPERATIONS: readonly [{
   capability: "clip.write";
   domain: "clip";
   fingerprintPrecondition: false;
+  method: "setPitch";
+  mutating: true;
+  path: "clip set-pitch";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.setPitch";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "setReversed";
+  mutating: true;
+  path: "clip set-reversed";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.setReversed";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
   method: "split";
   mutating: true;
   path: "clip split";
   takesParams: true;
   ungated: false;
   wire: "clip.split";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "stretch";
+  mutating: true;
+  path: "clip stretch";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.stretch";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "syncToProject";
+  mutating: true;
+  path: "clip sync-to-project";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.syncToProject";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "warpAddMarker";
+  mutating: true;
+  path: "clip warp add-marker";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.warp.addMarker";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "warpDeleteMarker";
+  mutating: true;
+  path: "clip warp delete-marker";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.warp.deleteMarker";
+}, {
+  capability: "clip.read";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "warpGet";
+  mutating: false;
+  path: "clip warp get";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.warp.get";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "warpMoveMarker";
+  mutating: true;
+  path: "clip warp move-marker";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.warp.moveMarker";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "warpResetMarkers";
+  mutating: true;
+  path: "clip warp reset-markers";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.warp.resetMarkers";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "warpSet";
+  mutating: true;
+  path: "clip warp set";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.warp.set";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: false;
+  method: "warpSetClipStart";
+  mutating: true;
+  path: "clip warp set-clip-start";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.warp.setClipStart";
+}, {
+  capability: "clip.write";
+  domain: "clip";
+  fingerprintPrecondition: true;
+  method: "warpWrite";
+  mutating: true;
+  path: "clip warp write";
+  takesParams: true;
+  ungated: false;
+  wire: "clip.warp.write";
 }, {
   capability: "convert.editor-to-global";
   domain: "convert";
@@ -878,7 +1188,7 @@ const OPERATIONS: readonly [{
   method: "open";
   mutating: true;
   path: "editor open";
-  takesParams: false;
+  takesParams: true;
   ungated: false;
   wire: "editor.open";
 }, {
@@ -974,6 +1284,7 @@ const OPERATIONS: readonly [{
 }, {
   capability: "export.invoke";
   domain: "export";
+  entitlement: "membership";
   fingerprintPrecondition: false;
   method: "audio";
   mutating: true;
@@ -994,6 +1305,7 @@ const OPERATIONS: readonly [{
 }, {
   capability: "export.invoke";
   domain: "export";
+  entitlement: "membership";
   fingerprintPrecondition: false;
   method: "midi";
   mutating: true;
@@ -1025,6 +1337,7 @@ const OPERATIONS: readonly [{
 }, {
   capability: "export.invoke";
   domain: "export";
+  entitlement: "membership";
   fingerprintPrecondition: false;
   method: "video";
   mutating: true;
@@ -1196,6 +1509,16 @@ const OPERATIONS: readonly [{
   ungated: false;
   wire: "generative.inspireMe";
 }, {
+  capability: "generative-history.control";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "inspireMeHistoryDelete";
+  mutating: true;
+  path: "generative inspire-me history delete";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.inspireMe.history.delete";
+}, {
   capability: "generative-history.read";
   domain: "generative";
   fingerprintPrecondition: false;
@@ -1247,6 +1570,128 @@ const OPERATIONS: readonly [{
   ungated: false;
   wire: "generative.musicEnhancer.history.list";
 }, {
+  capability: "generative-history.control";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "musicEnhancerResultsDelete";
+  mutating: true;
+  path: "generative music-enhancer results delete";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.musicEnhancer.results.delete";
+}, {
+  capability: "generative-history.read";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "musicEnhancerResultsList";
+  mutating: false;
+  path: "generative music-enhancer results list";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.musicEnhancer.results.list";
+}, {
+  capability: "generative-history.control";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "musicEnhancerResultsRename";
+  mutating: true;
+  path: "generative music-enhancer results rename";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.musicEnhancer.results.rename";
+}, {
+  capability: "generative-history.control";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "musicEnhancerSessionsDelete";
+  mutating: true;
+  path: "generative music-enhancer sessions delete";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.musicEnhancer.sessions.delete";
+}, {
+  capability: "generative-history.read";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "musicEnhancerSessionsList";
+  mutating: false;
+  path: "generative music-enhancer sessions list";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.musicEnhancer.sessions.list";
+}, {
+  capability: "generative-history.control";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "musicEnhancerSessionsRename";
+  mutating: true;
+  path: "generative music-enhancer sessions rename";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.musicEnhancer.sessions.rename";
+}, {
+  capability: "generative.sound-generator";
+  domain: "generative";
+  entitlement: "credits(sound-generator)";
+  fingerprintPrecondition: false;
+  method: "soundGenerator";
+  mutating: true;
+  path: "generative sound-generator";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.soundGenerator";
+}, {
+  capability: "generative.sound-generator";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "soundGeneratorExamples";
+  mutating: true;
+  path: "generative sound-generator examples";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.soundGenerator.examples";
+}, {
+  capability: "generative.speech-generator";
+  domain: "generative";
+  entitlement: "credits(speech-generator)";
+  fingerprintPrecondition: false;
+  method: "speechGenerator";
+  mutating: true;
+  path: "generative speech-generator";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.speechGenerator";
+}, {
+  capability: "generative-voice-library.read";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "speechGeneratorVoicesList";
+  mutating: false;
+  path: "generative speech-generator voices list";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.speechGenerator.voices.list";
+}, {
+  capability: "generative-voice-library.read";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "speechGeneratorVoicesRecent";
+  mutating: false;
+  path: "generative speech-generator voices recent";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.speechGenerator.voices.recent";
+}, {
+  capability: "generative-voice-library.read";
+  domain: "generative";
+  fingerprintPrecondition: false;
+  method: "speechGeneratorVoicesTags";
+  mutating: false;
+  path: "generative speech-generator voices tags";
+  takesParams: true;
+  ungated: false;
+  wire: "generative.speechGenerator.voices.tags";
+}, {
   capability: "generative.stem-splitter";
   domain: "generative";
   entitlement: "credits(stem-splitter)";
@@ -1260,6 +1705,7 @@ const OPERATIONS: readonly [{
 }, {
   capability: "generative.vocal-to-midi";
   domain: "generative";
+  entitlement: "membership";
   fingerprintPrecondition: false;
   method: "vocalToMidi";
   mutating: true;
@@ -1337,6 +1783,86 @@ const OPERATIONS: readonly [{
   takesParams: true;
   ungated: false;
   wire: "instrument.set";
+}, {
+  capability: "instrumentparam.write";
+  domain: "instrumentparam";
+  fingerprintPrecondition: true;
+  method: "adjustSlide";
+  mutating: true;
+  path: "instrumentparam adjust-slide";
+  takesParams: true;
+  ungated: false;
+  wire: "instrumentparam.adjustSlide";
+}, {
+  capability: "instrumentparam.write";
+  domain: "instrumentparam";
+  fingerprintPrecondition: true;
+  method: "createSlide";
+  mutating: true;
+  path: "instrumentparam create-slide";
+  takesParams: true;
+  ungated: false;
+  wire: "instrumentparam.createSlide";
+}, {
+  capability: "instrumentparam.write";
+  domain: "instrumentparam";
+  fingerprintPrecondition: true;
+  method: "erase";
+  mutating: true;
+  path: "instrumentparam erase";
+  takesParams: true;
+  ungated: false;
+  wire: "instrumentparam.erase";
+}, {
+  capability: "instrumentparam.read";
+  domain: "instrumentparam";
+  fingerprintPrecondition: false;
+  method: "listLanes";
+  mutating: false;
+  path: "instrumentparam list-lanes";
+  takesParams: true;
+  ungated: false;
+  wire: "instrumentparam.listLanes";
+}, {
+  capability: "instrumentparam.read";
+  domain: "instrumentparam";
+  fingerprintPrecondition: false;
+  method: "read";
+  mutating: false;
+  path: "instrumentparam read";
+  takesParams: true;
+  ungated: false;
+  wire: "instrumentparam.read";
+}, {
+  capability: "instrumentparam.write";
+  domain: "instrumentparam";
+  fingerprintPrecondition: true;
+  method: "removeSlide";
+  mutating: true;
+  path: "instrumentparam remove-slide";
+  takesParams: true;
+  ungated: false;
+  wire: "instrumentparam.removeSlide";
+}, {
+  capability: "instrumentparam.read";
+  domain: "instrumentparam";
+  fingerprintPrecondition: false;
+  method: "slides";
+  mutating: false;
+  path: "instrumentparam slides";
+  takesParams: true;
+  ungated: false;
+  wire: "instrumentparam.slides";
+}, {
+  capability: "instrumentparam.write";
+  domain: "instrumentparam";
+  fingerprintPrecondition: true;
+  method: "write";
+  mutating: true;
+  path: "instrumentparam write";
+  takesParams: true;
+  ungated: false;
+  wire: "instrumentparam.write";
 }, {
   capability: "job.control";
   domain: "job";
@@ -2108,6 +2634,16 @@ const OPERATIONS: readonly [{
   ungated: false;
   wire: "track.get";
 }, {
+  capability: "track.write";
+  domain: "track";
+  fingerprintPrecondition: false;
+  method: "group";
+  mutating: true;
+  path: "track group";
+  takesParams: true;
+  ungated: false;
+  wire: "track.group";
+}, {
   capability: "track.read";
   domain: "track";
   fingerprintPrecondition: false;
@@ -2117,6 +2653,16 @@ const OPERATIONS: readonly [{
   takesParams: true;
   ungated: false;
   wire: "track.list";
+}, {
+  capability: "track.write";
+  domain: "track";
+  fingerprintPrecondition: false;
+  method: "move";
+  mutating: true;
+  path: "track move";
+  takesParams: true;
+  ungated: false;
+  wire: "track.move";
 }, {
   capability: "track.write";
   domain: "track";
@@ -2177,6 +2723,16 @@ const OPERATIONS: readonly [{
   takesParams: true;
   ungated: false;
   wire: "track.setLanguage";
+}, {
+  capability: "track.write";
+  domain: "track";
+  fingerprintPrecondition: false;
+  method: "ungroup";
+  mutating: true;
+  path: "track ungroup";
+  takesParams: true;
+  ungated: false;
+  wire: "track.ungroup";
 }, {
   capability: "transport.state";
   domain: "transport";
@@ -2351,32 +2907,112 @@ const OPERATIONS: readonly [{
   capability: "vocalparam.write";
   domain: "vocalparam";
   fingerprintPrecondition: true;
-  method: "setVoicing";
-  mutating: true;
-  path: "vocalparam set-voicing";
-  takesParams: true;
-  ungated: false;
-  wire: "vocalparam.setVoicing";
-}, {
-  capability: "vocalparam.read";
-  domain: "vocalparam";
-  fingerprintPrecondition: false;
-  method: "voicing";
-  mutating: false;
-  path: "vocalparam voicing";
-  takesParams: true;
-  ungated: false;
-  wire: "vocalparam.voicing";
-}, {
-  capability: "vocalparam.write";
-  domain: "vocalparam";
-  fingerprintPrecondition: true;
   method: "write";
   mutating: true;
   path: "vocalparam write";
   takesParams: true;
   ungated: false;
   wire: "vocalparam.write";
+}, {
+  capability: "vocalparam.write";
+  domain: "vocalpitch";
+  fingerprintPrecondition: true;
+  method: "carbonCopy";
+  mutating: true;
+  path: "vocalpitch carbon-copy";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.carbonCopy";
+}, {
+  capability: "vocalparam.write";
+  domain: "vocalpitch";
+  fingerprintPrecondition: true;
+  method: "erase";
+  mutating: true;
+  path: "vocalpitch erase";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.erase";
+}, {
+  capability: "vocalparam.write";
+  domain: "vocalpitch";
+  fingerprintPrecondition: true;
+  method: "modulate";
+  mutating: true;
+  path: "vocalpitch modulate";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.modulate";
+}, {
+  capability: "vocalparam.read";
+  domain: "vocalpitch";
+  fingerprintPrecondition: false;
+  method: "read";
+  mutating: false;
+  path: "vocalpitch read";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.read";
+}, {
+  capability: "vocalparam.write";
+  domain: "vocalpitch";
+  fingerprintPrecondition: true;
+  method: "removeVibrato";
+  mutating: true;
+  path: "vocalpitch remove-vibrato";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.removeVibrato";
+}, {
+  capability: "vocalparam.write";
+  domain: "vocalpitch";
+  fingerprintPrecondition: true;
+  method: "setVibrato";
+  mutating: true;
+  path: "vocalpitch set-vibrato";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.setVibrato";
+}, {
+  capability: "vocalparam.write";
+  domain: "vocalpitch";
+  fingerprintPrecondition: true;
+  method: "setVoicing";
+  mutating: true;
+  path: "vocalpitch set-voicing";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.setVoicing";
+}, {
+  capability: "vocalparam.read";
+  domain: "vocalpitch";
+  fingerprintPrecondition: false;
+  method: "vibrato";
+  mutating: false;
+  path: "vocalpitch vibrato";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.vibrato";
+}, {
+  capability: "vocalparam.read";
+  domain: "vocalpitch";
+  fingerprintPrecondition: false;
+  method: "voicing";
+  mutating: false;
+  path: "vocalpitch voicing";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.voicing";
+}, {
+  capability: "vocalparam.write";
+  domain: "vocalpitch";
+  fingerprintPrecondition: true;
+  method: "write";
+  mutating: true;
+  path: "vocalpitch write";
+  takesParams: true;
+  ungated: false;
+  wire: "vocalpitch.write";
 }, {
   capability: "voice.write";
   domain: "voice";

@@ -20,7 +20,7 @@ Opaque bytes in the bulk envelope every bulk field on this surface travels in (`
 entryCount: number;
 ```
 
-How many inserts the file carries. A ghost — an insert whose plugin is not installed here — is left out, the way the FX panel's "Save as FX Chain" leaves it out: a chain file should not bake in a reference nothing can resolve.
+How many inserts the file carries. A ghost — an insert whose plugin is not installed here — is left out, the way the Rack's "Save FX Chain" leaves it out: a chain file should not bake in a reference nothing can resolve.
 
 ***
 

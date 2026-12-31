@@ -10,7 +10,7 @@ Arguments for `fx set-room`.
 optional enabled?: boolean;
 ```
 
-Turn the Room Effect on or off.
+Turn the Room Effect on or off; on is a Unison's only (see `fx set-room`).
 
 ***
 

@@ -10,7 +10,7 @@ Arguments for `voice seeds`.
 optional community?: boolean;
 ```
 
-Include seeds from community voices you have collected. The app's "+" popup leaves these out, but that is a listing choice rather than a capability rule: starting from a community voice and blending onto it reaches the same state, so the surface allows them and says so.
+Include seeds from community voices you have collected. The app's Voice seeds list leaves these out, and `blend add` refuses them as the list does, so they are listed for reading only. Without this flag the listing is exactly the seeds a blend can take.
 
 ***
 

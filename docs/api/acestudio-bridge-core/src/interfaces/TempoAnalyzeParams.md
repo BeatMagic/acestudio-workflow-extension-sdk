@@ -10,7 +10,7 @@ Arguments for `tempo analyze`.
 optional clipUuid?: string;
 ```
 
-The audio clip to analyze, by UUID (`clip list` reports it). An empty value is refused. Mutually exclusive with `filePath`: exactly one of the two is required.
+DEPRECATED, and still fully functional — it will not become a no-op. The audio clip to analyze, by UUID (`clip list` reports it). An empty value is refused. Mutually exclusive with `filePath`: exactly one of the two is required. Analyzing a clip a second time is pointless rather than harmful. The detector is local and deterministic and reads the whole source file, so a re-run on unchanged audio answers exactly what the import-time analysis already filed. Read that instead — `clip beat-content` reports the beats and the derived BPM without launching a job. This branch stays because a no-op that reports success would lie to a caller, and because being idempotent makes keeping it cost nothing.
 
 ***
 

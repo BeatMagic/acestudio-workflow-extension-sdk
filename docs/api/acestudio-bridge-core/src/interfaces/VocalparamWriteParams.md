@@ -20,7 +20,7 @@ Clip id, as reported by `clip list` (braced form).
 optional encoding?: "base64" | "json";
 ```
 
-Wire encoding of a dense point payload. `json` is the default: points travel as a plain array of numbers with `null` at a gap, which costs nothing to read with `jq` and keeps a curve inspectable without tooling. `base64` travels as the self-describing little-endian envelope (see `PointsEnvelope`), a gap a NaN bit pattern — bit-exact and compact, which is what a long curve wants. The encoding applies to `dense` layers only: a `points` layer always travels as `[[tick, value], …]` JSON anchors and a `scalar` layer as a bare JSON number, whatever this argument says — their ticks and shape are self-describing, so there is nothing to encode.
+Wire encoding of a dense point payload. `json` is the default: points travel as a plain array of numbers with `null` at a gap, which costs nothing to read with `jq` and keeps a curve inspectable without tooling. `base64` travels as the self-describing little-endian envelope (see `PointsEnvelope`), a gap a NaN bit pattern — bit-exact and compact, which is what a long curve wants. The encoding applies to `dense` payloads only: a points-shaped payload always travels as `[[tick, value], …]` JSON anchors whatever this argument says — its ticks and shape are self-describing, so there is nothing to encode. Declared here because more than one group carries a curve read: the `vocalparam` layer surface and the `vocalpitch` level surface both take it (`vocalparam read` / `write`, `vocalpitch read`).
 
 ***
 

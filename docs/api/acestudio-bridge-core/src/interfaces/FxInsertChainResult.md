@@ -39,7 +39,19 @@ inserted: {
   instanceId: string;
   missing: boolean;
   name: string;
+  on: boolean;
   presetName?: string;
+  sidechain?: {
+     editable: boolean;
+     enabled: boolean;
+     gainDb: number;
+     source?: {
+        name: string;
+        region?: string;
+        trackIndex?: number;
+        trackUuid: string;
+     };
+  };
   slot: number;
   typeId: string;
   vendor?: string;
@@ -54,7 +66,7 @@ The inserts that were added, in signal order — each a fresh instance, so these
 bypassed: boolean;
 ```
 
-Whether the insert is bypassed. Bypass and enable are separate switches on this surface because they are separate in the mixer.
+Deprecated FX insert compatibility field. The inverse of `on`.
 
 #### editorState?
 
@@ -73,7 +85,7 @@ Where a mount left one plugin's editor, as the mount verbs — `fx add`, `fx ins
 open: boolean;
 ```
 
-True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded on the FX panel showing its chain. False for a missing or ghost plugin, which has nothing behind it to show.
+True when the mount left the editor on screen: an external plugin's window coming up on the caret's chain, or a built-in's body expanded in the Plugins Rack showing its chain. False for a missing or ghost plugin, which has nothing behind it to show.
 
 ##### editorState.parked
 
@@ -89,7 +101,7 @@ True when the mount left the editor PARKED: an external plugin whose track now r
 enabled: boolean;
 ```
 
-Whether the insert is processing.
+Whether the insert participates in the signal path and latency compensation.
 
 #### format?
 
@@ -113,7 +125,7 @@ True for a loaded third-party plugin — not a built-in, not missing, not a ghos
 instanceId: string;
 ```
 
-Instance id addressing this entry. Session-scoped: the backend re-mints it on every re-insert, including project load.
+Instance id addressing this entry. The project's own: kept across a reorder, save and reopen.
 
 #### missing
 
@@ -131,6 +143,14 @@ name: string;
 
 The name shown for this insert: the user's rename when it has one, otherwise the plugin's own display name.
 
+#### on
+
+```ts
+on: boolean;
+```
+
+The insert's On/Off switch. Off passes dry audio with latency compensated. When the insert is disabled, this reports its retained switch state.
+
 #### presetName?
 
 ```ts
@@ -138,6 +158,93 @@ optional presetName?: string;
 ```
 
 Name of the last-applied library preset, absent for none.
+
+#### sidechain?
+
+```ts
+optional sidechain?: {
+  editable: boolean;
+  enabled: boolean;
+  gainDb: number;
+  source?: {
+     name: string;
+     region?: string;
+     trackIndex?: number;
+     trackUuid: string;
+  };
+};
+```
+
+A plugin's sidechain: what feeds the plugin's sidechain input, whether it is switched in, and how loud. The signal is always the source track's post-fader output.
+
+##### sidechain.editable
+
+```ts
+editable: boolean;
+```
+
+False for a missing plugin: its stored sidechain stays readable and is kept for when the plugin is installed, and every write is refused.
+
+##### sidechain.enabled
+
+```ts
+enabled: boolean;
+```
+
+Whether the sidechain is switched in. Switched out, the plugin keeps its source and gain, and hears nothing on its sidechain input.
+
+##### sidechain.gainDb
+
+```ts
+gainDb: number;
+```
+
+Level of the sidechain signal in dB, from -120 to +24. -120 is the floor and means off: silence, not a very quiet signal. A stored level outside the range reads as the nearer end.
+
+##### sidechain.source?
+
+```ts
+optional source?: {
+  name: string;
+  region?: string;
+  trackIndex?: number;
+  trackUuid: string;
+};
+```
+
+The track a plugin's sidechain is fed from, in both identities a track has on this surface (ADR 0129).
+
+##### sidechain.source.name
+
+```ts
+name: string;
+```
+
+The track's name.
+
+##### sidechain.source.region?
+
+```ts
+optional region?: string;
+```
+
+Which index space `trackIndex` counts in: `arrangement`, `video`, or `chord` for the Chord track.
+
+##### sidechain.source.trackIndex?
+
+```ts
+optional trackIndex?: number;
+```
+
+0-based position of the track in `region`. Absent with `region` when the project cannot place the track.
+
+##### sidechain.source.trackUuid
+
+```ts
+trackUuid: string;
+```
+
+Track UUID in braces format: the handle `sourceTrackUuid` takes back.
 
 #### slot
 

@@ -30,7 +30,7 @@ The lane to write: `cc\<N\>` (0-127) or `pitchbend`. `velocity` is per-note — 
 pos: number;
 ```
 
-Where the anchor goes, in clip-local ticks. Must be \>= 0. An anchor already at this position is replaced.
+Where the anchor goes, in clip-local ticks. Must be \>= 0. An anchor already at this position is replaced; on a step, the later anchor, whose value the controller reads there.
 
 ***
 

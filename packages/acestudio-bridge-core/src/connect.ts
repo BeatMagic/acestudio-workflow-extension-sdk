@@ -29,7 +29,7 @@ import {
 import { createGrant, requireTokens, type Grant, type ProfileName } from "./grant.js";
 import { createJobHandle, type JobHandle } from "./jobs.js";
 import { BridgePeer } from "./peer.js";
-import { PROTOCOL_VERSION } from "./protocol.js";
+import { OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION } from "./protocol.js";
 import type { ProfileScopedBindings, ScopedBindings } from "./scoped.js";
 import type { Transport, Unsubscribe } from "./transport.js";
 
@@ -130,11 +130,13 @@ export interface BridgeConnection<Bindings = PublicBindings> {
    * ```
    */
   readonly client: Bindings;
-  /**
-   * The bridge protocol version the host accepted. Informational: it matched
-   * ours or `connect()` would have refused the session.
-   */
+  /** The bridge protocol version this session runs on: the newest both ends speak. */
   readonly protocolVersion: number;
+  /**
+   * The connected ACE Studio's version, `major.minor.patch`, or `undefined` from one
+   * too old to say. For a log line or a message to the user.
+   */
+  readonly studioVersion: string | undefined;
   /**
    * The JSON-RPC peer underneath: the generated bindings ride it, and it is how
    * to call or subscribe to anything they do not cover.
@@ -215,7 +217,7 @@ export interface BridgeConnection<Bindings = PublicBindings> {
  * over `transport` and resolve once the host has granted a session.
  *
  * @throws BridgeError with code `HANDSHAKE_FAILED` if the host refuses,
- * `PROTOCOL_VERSION_MISMATCH` on a wire-major skew, `BRIDGE_UNREACHABLE` if the
+ * `PROTOCOL_VERSION_MISMATCH` if the two share no protocol version, `BRIDGE_UNREACHABLE` if the
  * transport drops, or `TIMEOUT` if the handshake outruns its deadline.
  *
  * @public
@@ -267,6 +269,7 @@ export async function connect<Bindings = PublicBindings>(
   const request: HandshakeParams = {
     authToken: options.authToken,
     protocolVersion: PROTOCOL_VERSION,
+    oldestProtocolVersion: OLDEST_PROTOCOL_VERSION,
     // Copied rather than cast. The generated wire type is mutable and the caller's
     // array is the caller's, so a cast would both lie about the type and hand our
     // serializer something it could write through.
@@ -309,6 +312,7 @@ export async function connect<Bindings = PublicBindings>(
 class Connection implements BridgeConnection {
   readonly sessionId: string;
   readonly protocolVersion: number;
+  readonly studioVersion: string | undefined;
   readonly peer: BridgePeer;
   readonly grant: Grant;
   readonly client: PublicBindings;
@@ -330,6 +334,7 @@ class Connection implements BridgeConnection {
     this.debug = debug;
     this.sessionId = result.sessionId;
     this.protocolVersion = result.acceptedProtocolVersion;
+    this.studioVersion = result.studioVersion;
     this.grant = createGrant(result.sessionId, requested, result.grantedTokens, surface.tokens);
     // The generated interface is what type-checks the callers; the runtime
     // builds every method from one table row, so there is nothing per-method
@@ -458,6 +463,7 @@ function readHandshakeResult(answer: unknown): HandshakeResult {
     acceptedProtocolVersion: result.acceptedProtocolVersion,
     grantedTokens: result.grantedTokens,
     sessionId: result.sessionId,
+    studioVersion: typeof result.studioVersion === "string" ? result.studioVersion : undefined,
   };
 }
 
@@ -490,12 +496,15 @@ function handshakeFailure(cause: unknown): BridgeError {
 }
 
 /**
- * The host echoes the protocol version it accepted. It gates the major itself,
- * so a mismatch here means the two sides disagree about what they just agreed —
- * which is worth refusing loudly rather than calling into.
+ * The host picks the version from the range we sent and refuses when there is none
+ * in common, so an answer outside that range means the two sides disagree about what
+ * they just agreed — which is worth refusing loudly rather than calling into.
  */
 function protocolMismatch(result: HandshakeResult): BridgeError | undefined {
-  if (result.acceptedProtocolVersion === PROTOCOL_VERSION) {
+  if (
+    result.acceptedProtocolVersion >= OLDEST_PROTOCOL_VERSION &&
+    result.acceptedProtocolVersion <= PROTOCOL_VERSION
+  ) {
     return undefined;
   }
   return new BridgeError({

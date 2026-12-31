@@ -10,7 +10,7 @@ Arguments for `ensemble remove`.
 member: number;
 ```
 
-Which member to remove. `0` is the leader and is refused.
+Which member to remove. `0` is the leader; the next member takes its place.
 
 ***
 

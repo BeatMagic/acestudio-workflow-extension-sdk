@@ -52,6 +52,26 @@ lifecycle policy decides how ACE Studio supervises the process — a `one-shot`
 run is over when `activate` resolves, a `persistent` peer stays up until it is
 stopped.
 
+## Running on an older ACE Studio
+
+An ACE Studio that lacks a capability in `capabilities` refuses the install. Put one
+the extension can do without in `optionalCapabilities` instead: ACE Studio grants it
+where it has it, and the extension asks before using it.
+
+```ts
+capabilities: ["clip.read"],
+optionalCapabilities: ["vocalparam.read"],
+```
+
+```ts
+if (ctx.grant.has("vocalparam.read")) {
+  await ctx.client.vocalpitch.read({ /* … */ });
+}
+```
+
+`minStudioVersion` is for an extension that cannot run below a certain release. An
+older ACE Studio then refuses the install and tells the user which version it needs.
+
 ## The UI paved road
 
 Declare `ui: { assets }` and the SDK serves your built page on loopback, announces

@@ -10,7 +10,17 @@ Arguments for `track set`.
 optional color?: string;
 ```
 
-Palette color hex string, e.g. `#EC4F44`. Must be one of the values `color-palette` returns. Also affects the default color for new clips on this track. The master bus has no color.
+Palette color hex string, e.g. `#EB4F44`. Must be one of the values `color-palette` returns. Also affects the default color for new clips on this track. The master bus has no color.
+
+***
+
+### folded?
+
+```ts
+optional folded?: boolean;
+```
+
+Set the fold state of a Group Track. A fold affects the Arrangement view and adds no undo entry. Its descendants keep their unfolded indices.
 
 ***
 
@@ -40,7 +50,7 @@ Whether the track monitors its live input. The master bus has no monitor switch,
 optional mute?: boolean;
 ```
 
-Mute the track (true) or unmute (false). When muted the track is silenced but still renders. The master bus has no mute.
+Set the addressed track's own Mute switch. The master bus has no mute.
 
 ***
 
@@ -70,7 +80,7 @@ Which index space `trackIndex` counts in: `arrangement` (the default), `video`, 
 optional solo?: boolean;
 ```
 
-Solo the track (true) or unsolo (false). When any track is soloed, all non-soloed tracks are effectively muted. The master bus has no solo.
+Set this track's Solo switch. Soloing a Group Track plays its existing mix. The master bus has no solo.
 
 ***
 

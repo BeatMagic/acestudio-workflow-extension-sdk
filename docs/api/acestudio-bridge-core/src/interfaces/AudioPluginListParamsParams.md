@@ -30,7 +30,7 @@ Keep only parameters whose display name or `paramId` matches. A glob by default 
 optional instance?: string;
 ```
 
-Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address.
+Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address.
 
 ***
 

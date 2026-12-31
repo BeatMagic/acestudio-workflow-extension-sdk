@@ -30,4 +30,4 @@ The lane to edit: `cc\<N\>` (0-127) or `pitchbend`.
 pos: number;
 ```
 
-The anchor to remove, in clip-local ticks. No anchor there is a NOT_FOUND.
+The anchor to remove, in clip-local ticks. A step there is removed whole, both of its anchors. No anchor there is a NOT_FOUND.

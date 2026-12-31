@@ -10,7 +10,7 @@ Arguments for `audio-plugin set`.
 optional bypassed?: boolean;
 ```
 
-Whether the insert is bypassed. Separate from `enabled` because the mixer keeps them separate. Refused on the instrument slot: for an instrument the bypass path emits silence where an effect passes the dry signal, so bypass and disable would be two switches with one observable outcome and no way to tell which was used.
+Deprecated FX insert compatibility field. On enabled inserts, use `on` with the inverse value. This field can also write a disabled insert's stored switch. `on` and `bypassed` are mutually exclusive.
 
 ***
 
@@ -20,7 +20,7 @@ Whether the insert is bypassed. Separate from `enabled` because the mixer keeps 
 optional enabled?: boolean;
 ```
 
-Whether the plugin processes at all. A disabled plugin keeps its state.
+Enable or disable the plugin. A disabled plugin keeps its state and leaves latency compensation.
 
 ***
 
@@ -30,7 +30,7 @@ Whether the plugin processes at all. A disabled plugin keeps its state.
 optional instance?: string;
 ```
 
-Instance id of a CHAIN insert, as `fx list` reports it. Session-scoped. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address.
+Instance id of a CHAIN insert, as `fx list` reports it. The project's own: kept across a reorder, save and reopen. The instrument slot is not addressed by id: its results report one, but the reserved `slot` keyword is its one address.
 
 ***
 
@@ -41,6 +41,16 @@ optional name?: string;
 ```
 
 Rename the plugin. An empty string clears the rename, so the plugin's own display name shows again.
+
+***
+
+### on?
+
+```ts
+optional on?: boolean;
+```
+
+FX insert On/Off. Off passes dry audio with latency compensated. The insert must be enabled. Use `enabled` for the instrument slot.
 
 ***
 

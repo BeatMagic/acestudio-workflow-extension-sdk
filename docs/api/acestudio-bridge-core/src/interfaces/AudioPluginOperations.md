@@ -660,7 +660,7 @@ Requires the `audioplugin.write` capability.
 set(params?, options?): Promise<AudioPluginSetResult>;
 ```
 
-Set a hosted plugin's enabled state, bypass, or display name.
+Set an FX insert's On/Off switch, enable or disable a plugin, or rename it. On/Off requires an enabled FX insert. Use `enabled` for the instrument slot.
 
 Requires the `audioplugin.write` capability.
 
@@ -729,6 +729,58 @@ Requires the `audioplugin.write` capability.
 #### Returns
 
 `Promise`\<[`AudioPluginSetStateResult`](AudioPluginSetStateResult.md)\>
+
+***
+
+### sidechainSet()
+
+```ts
+sidechainSet(params?, options?): Promise<AudioPluginSidechainSetResult>;
+```
+
+Set a hosted plugin's sidechain: switch it in or out, point it at a track or clear its source, and set its level. One undo step per call.
+
+Requires the `audioplugin.write` capability.
+
+#### Parameters
+
+##### params?
+
+[`AudioPluginSidechainSetParams`](AudioPluginSidechainSetParams.md)
+
+##### options?
+
+[`MutatingCallOptions`](MutatingCallOptions.md)
+
+#### Returns
+
+`Promise`\<[`AudioPluginSidechainSetResult`](AudioPluginSidechainSetResult.md)\>
+
+***
+
+### sidechainSources()
+
+```ts
+sidechainSources(params?, options?): Promise<AudioPluginSidechainSourcesResult>;
+```
+
+List the tracks a hosted plugin's sidechain can be fed from, and why each one it would not take is refused — the Plugins Rack's source list, as data.
+
+Requires the `audioplugin.read` capability.
+
+#### Parameters
+
+##### params?
+
+[`AudioPluginSidechainSourcesParams`](AudioPluginSidechainSourcesParams.md)
+
+##### options?
+
+[`CallOptions`](CallOptions.md)
+
+#### Returns
+
+`Promise`\<[`AudioPluginSidechainSourcesResult`](AudioPluginSidechainSourcesResult.md)\>
 
 ***
 

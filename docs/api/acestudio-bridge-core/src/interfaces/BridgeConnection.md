@@ -60,8 +60,7 @@ to call or subscribe to anything they do not cover.
 readonly protocolVersion: number;
 ```
 
-The bridge protocol version the host accepted. Informational: it matched
-ours or `connect()` would have refused the session.
+The bridge protocol version this session runs on: the newest both ends speak.
 
 ***
 
@@ -72,6 +71,17 @@ readonly sessionId: string;
 ```
 
 The session id the host minted.
+
+***
+
+### studioVersion
+
+```ts
+readonly studioVersion: string | undefined;
+```
+
+The connected ACE Studio's version, `major.minor.patch`, or `undefined` from one
+too old to say. For a log line or a message to the user.
 
 ## Methods
 

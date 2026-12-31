@@ -10,8 +10,8 @@
  * a handler's client down to it.
  *
  * Author it `as const satisfies ExtensionManifest`: `satisfies` type-checks every
- * field (and rejects a stray one, including the reserved `operations`), while
- * `as const` keeps the capability names as literals.
+ * field and rejects a stray one, while `as const` keeps the capability names as
+ * literals.
  *
  * ```ts
  * export const manifest = {
@@ -29,9 +29,8 @@
 import type { CapabilityToken } from "@timedomain/acestudio-bridge-core";
 
 /**
- * The bundle-format version this SDK emits. A hard forward-compatibility gate on
- * the host: a Studio that does not know a version refuses the bundle rather than
- * guessing at it.
+ * The bundle-format version this SDK emits. A Studio that reads only older formats
+ * refuses the bundle and tells the user it needs a newer ACE Studio.
  *
  * @public
  */
@@ -39,8 +38,7 @@ export const MANIFEST_VERSION = 1;
 
 /**
  * The extension-SDK major version an extension built against this package
- * declares. The host keeps a supported-majors range and refuses a bundle outside
- * it, so an extension never half-runs on an incompatible Studio.
+ * declares. Information only: ACE Studio refuses nothing over it.
  *
  * It is stamped by {@link serializeManifest} rather than authored: it describes
  * which SDK built the bundle, which is something the SDK knows and an author can
@@ -248,6 +246,22 @@ export interface ExtensionManifest {
    * {@link RequestedCapability}.
    */
   readonly capabilities: readonly RequestedCapability[];
+  /**
+   * Capability tokens the extension uses where it can and does without otherwise. ACE
+   * Studio grants the ones it has and skips the rest, where one it lacks in
+   * {@link ExtensionManifest.capabilities} stops the install. The client is typed to
+   * these too, so ask `ctx.grant.has(token)` before calling one.
+   *
+   * What was skipped at install is granted at the next install or update of the
+   * extension, not by an ACE Studio update alone.
+   */
+  readonly optionalCapabilities?: readonly RequestedCapability[];
+  /**
+   * The oldest ACE Studio this extension runs on, `major.minor.patch`. An older one
+   * refuses the install and tells the user which version it needs. Leave it out
+   * unless the extension cannot work without something a certain version added.
+   */
+  readonly minStudioVersion?: `${number}.${number}.${number}`;
   /**
    * The bundle-relative path of the script Studio runs — the module that calls
    * {@link defineExtension}. Relative to the bundle root, never absolute and

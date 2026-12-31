@@ -56,4 +56,4 @@ The Voice Changer models being generated, in the order given. One job result per
 trackUuids: string[];
 ```
 
-The tracks created to receive each converted take, index-aligned with `modelIds`, as braced UUIDs.
+The tracks prepared to receive each converted take, index-aligned with `modelIds`, as braced UUIDs. Each take lands on its track as its model settles, as one "Place Clips" undo entry.

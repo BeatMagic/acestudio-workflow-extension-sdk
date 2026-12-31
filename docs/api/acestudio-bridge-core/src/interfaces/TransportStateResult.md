@@ -10,7 +10,7 @@ Success payload of `transport state`.
 nativeUnit: "second";
 ```
 
-The unit the playhead is authoritative in. Always `second`: playback position is wall clock the audio engine holds directly (`Playback::playbackPosition()`), so the tick reported beside it is that instant put back through the tempo curve. This group's two dual-unit pairs are native in OPPOSITE units, which is why each names its own enum instead of sharing one: the playhead is seconds and the loop region is ticks, so a single `transport.nativeUnit` would be wrong for one of them. Nothing but the wire says which value a consumer may round.
+The unit the playhead is authoritative in. Always `second`: playback position is wall clock the audio engine holds directly, so the tick reported beside it is that instant put back through the tempo curve. This group's two dual-unit pairs are native in OPPOSITE units, which is why each names its own enum instead of sharing one: the playhead is seconds and the loop region is ticks, so a single `transport.nativeUnit` would be wrong for one of them. Nothing but the wire says which value a consumer may round.
 
 ***
 

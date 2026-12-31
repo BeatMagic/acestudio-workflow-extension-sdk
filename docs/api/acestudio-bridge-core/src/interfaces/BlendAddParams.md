@@ -50,7 +50,7 @@ Which index space `trackIndex` counts in. Only `arrangement` can hold a track ca
 seed: string;
 ```
 
-**Required.** Which voice seed to add, by seed name or ref. Use `voice seeds --model \<name\>` to see what the blend's model allows.
+**Required.** Which voice seed to add, by seed name or ref. A blend takes what the app's Voice seeds list offers: a seed of its model that the list shows, can be blended, does not come from a community voice, that you own, and that is not in the recipe yet; anything else is refused. `voice seeds --model \<name\>` lists them, community seeds aside.
 
 ***
 

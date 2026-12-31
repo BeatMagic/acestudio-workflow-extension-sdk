@@ -24,7 +24,7 @@ optional generation?: {
 };
 ```
 
-One generation in the history: the row the panels show, with each finished audio carrying its result id and local state.
+One generation in a generated-results listing — the account history, or one session's results — with each finished audio carrying its result id and local state.
 
 #### audios
 
@@ -97,4 +97,4 @@ title: string;
 status: "warming" | "ready";
 ```
 
-Whether the page a history read answers is the fetched one.
+Whether the page a generated-results read answers is the fetched one. Shared by every paged read here — the account history, the sessions list, one session's results — because they share the poll contract.

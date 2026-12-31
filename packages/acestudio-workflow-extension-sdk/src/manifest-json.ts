@@ -8,8 +8,7 @@
  * always produces the same file, key order included.
  *
  * The checks here are a transcription of the host's own manifest gates — the id
- * grammar, semver, the bundle-relative path guard, the reserved `operations` key,
- * the `hostAccess` shapes. Not because this side is the authority (it is not: the
+ * grammar, semver, the bundle-relative path guard, the `hostAccess` shapes. Not because this side is the authority (it is not: the
  * host parses the JSON and refuses an install it does not like), but because the
  * feedback belongs at build time, where the author is, rather than at install time
  * on someone else's machine. Everything the host refuses, this refuses first, and
@@ -52,6 +51,9 @@ const ID_PATTERN = /^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$/;
 const SEMVER_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
+/** The form ACE Studio and the signing service read a floor in: no pre-release, no build metadata. */
+const STUDIO_VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
 /** A POSIX root, a UNC share, or a Windows drive with its separator. */
 const ABSOLUTE_PATTERN = /^(?:\/|\\\\|[A-Za-z]:[/\\])/;
 
@@ -83,8 +85,10 @@ const AUTHORED_KEYS = [
   "name",
   "version",
   "publisher",
+  "minStudioVersion",
   "lifecycle",
   "capabilities",
+  "optionalCapabilities",
   "entry",
   "cwd",
   "description",
@@ -153,15 +157,8 @@ function validate(manifest: ExtensionManifest): string[] {
   const problems: string[] = [];
   const record = manifest as unknown as Record<string, unknown>;
 
-  // The reserved key, first: it is the one field whose *presence* is the problem,
-  // and the v1 host rejects it outright rather than ignoring it, so that an
-  // extension declaring operations can never look like it works on a Studio that
-  // has no idea what they are.
-  if ("operations" in record) {
-    problems.push('"operations" is reserved for a later ACE Studio and is refused by this one');
-  }
   for (const key of Object.keys(record)) {
-    if (key !== "operations" && !(AUTHORED_KEYS as readonly string[]).includes(key)) {
+    if (!(AUTHORED_KEYS as readonly string[]).includes(key)) {
       problems.push(`"${key}" is not a manifest field this SDK knows`);
     }
   }
@@ -177,7 +174,13 @@ function validate(manifest: ExtensionManifest): string[] {
   if (!LIFECYCLES.has(manifest.lifecycle)) {
     problems.push(`"lifecycle" must be "one-shot" or "persistent", got ${JSON.stringify(manifest.lifecycle)}`);
   }
-  validateCapabilities(manifest.capabilities, problems);
+  if (manifest.minStudioVersion !== undefined && !STUDIO_VERSION_PATTERN.test(String(manifest.minStudioVersion))) {
+    problems.push(`"minStudioVersion" must read major.minor.patch, got ${JSON.stringify(manifest.minStudioVersion)}`);
+  }
+  validateCapabilities("capabilities", manifest.capabilities, problems);
+  if (manifest.optionalCapabilities !== undefined) {
+    validateCapabilities("optionalCapabilities", manifest.optionalCapabilities, problems);
+  }
   validateBundlePath("entry", manifest.entry, problems, { required: true });
   validateBundlePath("cwd", manifest.cwd, problems, { required: false });
   validateBundlePath("icon", manifest.icon, problems, { required: false });
@@ -203,14 +206,14 @@ function requireText(field: string, value: unknown, problems: string[]): void {
  * because ungated operations are reachable by any session. An *absent* list is
  * the error.
  */
-function validateCapabilities(capabilities: unknown, problems: string[]): void {
+function validateCapabilities(field: string, capabilities: unknown, problems: string[]): void {
   if (!Array.isArray(capabilities)) {
-    problems.push('"capabilities" must be an array of capability tokens and/or profile names');
+    problems.push(`"${field}" must be an array of capability tokens`);
     return;
   }
   for (const [index, capability] of capabilities.entries()) {
     if (typeof capability !== "string" || capability.length === 0) {
-      problems.push(`"capabilities[${index}]" must be a non-empty capability name`);
+      problems.push(`"${field}[${index}]" must be a non-empty capability name`);
     }
   }
 }

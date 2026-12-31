@@ -117,7 +117,7 @@ The page size this answer names (echoed from the request).
 status: "warming" | "ready";
 ```
 
-Whether the page a history read answers is the fetched one.
+Whether the page a generated-results read answers is the fetched one. Shared by every paged read here — the account history, the sessions list, one session's results — because they share the poll contract.
 
 ***
 
@@ -127,4 +127,4 @@ Whether the page a history read answers is the fetched one.
 total: number;
 ```
 
-Every row the account holds, as the server reported. 0 while nothing has been fetched yet.
+Every row the listing spans — the account's whole history, or the one session's results that `results list` filters to — as the server reported. 0 while nothing has been fetched yet.

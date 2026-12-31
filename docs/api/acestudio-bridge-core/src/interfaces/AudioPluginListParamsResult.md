@@ -20,7 +20,7 @@ The `filter` pattern this answer was narrowed by. Absent when the answer is the 
 instanceId: string;
 ```
 
-Instance id of the plugin that was read. The instrument slot carries one like any insert — session-scoped, so store the `slot` keyword, not this.
+Instance id of the plugin that was read. The instrument slot carries one like any insert, but the `slot` keyword is its address.
 
 ***
 

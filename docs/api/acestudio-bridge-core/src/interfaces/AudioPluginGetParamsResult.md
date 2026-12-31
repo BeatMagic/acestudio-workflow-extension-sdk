@@ -30,7 +30,7 @@ Content fingerprint of this plugin's parameter state. Carry it back as the reser
 instanceId: string;
 ```
 
-Instance id of the plugin that was read. The instrument slot carries one like any insert — session-scoped, so store the `slot` keyword, not this.
+Instance id of the plugin that was read. The instrument slot carries one like any insert, but the `slot` keyword is its address.
 
 ***
 

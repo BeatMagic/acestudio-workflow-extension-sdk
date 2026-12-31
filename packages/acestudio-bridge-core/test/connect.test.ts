@@ -7,6 +7,7 @@ import {
   isBridgeError,
   isCode,
   NOTIFICATION_CHANNELS,
+  OLDEST_PROTOCOL_VERSION,
   PROTOCOL_VERSION,
   SESSION_METHOD_CAPABILITIES,
   type BridgeConnection,
@@ -85,6 +86,7 @@ describe("connect", () => {
     const request = await host.handshake;
     expect(request.authToken).toBe("token-abc");
     expect(request.protocolVersion).toBe(PROTOCOL_VERSION);
+    expect(request.oldestProtocolVersion).toBe(OLDEST_PROTOCOL_VERSION);
 
     expect(connection.sessionId).toBe("session-42");
     expect(connection.grant.provenance.granted).toEqual(["track.read", "track.write"]);
@@ -101,7 +103,18 @@ describe("connect", () => {
     connection.close();
   });
 
-  it("rejects a protocol major mismatch with a typed error naming both versions", async () => {
+  it("says which Studio answered, and tolerates one too old to say", async () => {
+    const answer = { acceptedProtocolVersion: PROTOCOL_VERSION, grantedTokens: [], sessionId: "s" };
+    const newer = await connectToScriptedHost({ handshakeResult: { ...answer, studioVersion: "2.4.0" } });
+    expect(newer.connection.studioVersion).toBe("2.4.0");
+    newer.connection.close();
+
+    const older = await connectToScriptedHost({ handshakeResult: answer });
+    expect(older.connection.studioVersion).toBeUndefined();
+    older.connection.close();
+  });
+
+  it("rejects a protocol version it does not speak with a typed error naming both", async () => {
     const { client, host: hostTransport } = createTransportPair();
     new ScriptedHostPeer(hostTransport, { acceptedProtocolVersion: PROTOCOL_VERSION + 1 });
 

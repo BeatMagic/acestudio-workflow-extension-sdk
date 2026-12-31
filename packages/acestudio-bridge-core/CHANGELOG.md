@@ -13,6 +13,36 @@ Entries from 0.3.2 down were reconstructed from git history rather than written 
 the time, so read them as a summary of each release's headline change and the PR as
 the record.
 
+## [0.9.0] — Unreleased
+
+Regenerated against the host's contract surface **20.0**; the last release was
+generated from **17.2**. The public surface goes from 241 operations to 304 — 65
+added, 2 moved.
+
+### Breaking
+
+- **Voicing moved to the `vocalpitch` group.** `vocalparam.voicing` is
+  `vocalpitch.voicing` and `vocalparam.setVoicing` is `vocalpitch.setVoicing`. The
+  capability tokens are unchanged: `vocalparam.read` and `vocalparam.write`.
+
+- **`generative.inspireMe` takes a required `mode`**, `idea` or `lyrics`, naming the
+  panel's tab. Without it the host used to send `lyrics` beside a `prompt` as an idea.
+
+### Added
+
+- `automation.*`, `vocalpitch.*`, `instrumentparam.*` and `clip.warp.*`;
+  `audioPlugin.sidechain.*`; the Audio clip edits (`clip.setPitch`, `clip.setFormant`,
+  `clip.setReversed`, `clip.normalize`, `clip.setAnalyzedBpm`, `clip.syncToProject`,
+  `clip.stretch`); `track.group`, `track.ungroup` and `track.move`;
+  `generative.soundGenerator` and `generative.speechGenerator`; the Inspire Me and
+  Music Enhancer history operations; `app.awaitingUser`.
+- **A session runs on the newest protocol version both ends speak.** The handshake
+  sends a range, `OLDEST_PROTOCOL_VERSION` to `PROTOCOL_VERSION`, so a newer protocol
+  no longer shuts out an older ACE Studio. `PROTOCOL_VERSION_MISMATCH` now means the
+  two share none.
+- `BridgeConnection.studioVersion`: the connected ACE Studio's version, or `undefined`
+  from one too old to say.
+
 ## [0.8.1] — 2026-09-15
 
 ### Breaking

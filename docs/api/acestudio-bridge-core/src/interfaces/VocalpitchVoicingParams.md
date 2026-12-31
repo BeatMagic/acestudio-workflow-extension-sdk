@@ -1,6 +1,6 @@
-# Interface: VocalparamVoicingParams
+# Interface: VocalpitchVoicingParams
 
-Arguments for `vocalparam voicing`.
+Arguments for `vocalpitch voicing`.
 
 ## Properties
 

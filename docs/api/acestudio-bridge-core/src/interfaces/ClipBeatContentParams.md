@@ -4,13 +4,23 @@ Arguments for `clip beat-content`.
 
 ## Properties
 
-### clipIndex
+### clipIndex?
 
 ```ts
-clipIndex: number;
+optional clipIndex?: number;
 ```
 
-Clip index within the track (0-based). The clip must be of type `Audio`; other clip types return an error.
+Clip index within the track (0-based). Pair with `trackIndex`.
+
+***
+
+### clipUuid?
+
+```ts
+optional clipUuid?: string;
+```
+
+Stable clip UUID, as `clip list` reports it.
 
 ***
 
@@ -24,10 +34,10 @@ Which index space `trackIndex` counts in: `arrangement` (the default), `video`, 
 
 ***
 
-### trackIndex
+### trackIndex?
 
 ```ts
-trackIndex: number;
+optional trackIndex?: number;
 ```
 
-Track position (0-based) in `region`.
+Track position (0-based) in `region`. Pair with `clipIndex`.

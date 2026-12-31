@@ -104,6 +104,18 @@ Which lifecycle policy this workflow runs under.
 
 ***
 
+### minStudioVersion?
+
+```ts
+readonly optional minStudioVersion?: `${number}.${number}.${number}`;
+```
+
+The oldest ACE Studio this extension runs on, `major.minor.patch`. An older one
+refuses the install and tells the user which version it needs. Leave it out
+unless the extension cannot work without something a certain version added.
+
+***
+
 ### name
 
 ```ts
@@ -111,6 +123,22 @@ readonly name: string;
 ```
 
 The name Studio shows the user, in the workflow window's chrome and the install dialog.
+
+***
+
+### optionalCapabilities?
+
+```ts
+readonly optional optionalCapabilities?: readonly CapabilityToken[];
+```
+
+Capability tokens the extension uses where it can and does without otherwise. ACE
+Studio grants the ones it has and skips the rest, where one it lacks in
+[ExtensionManifest.capabilities](#capabilities) stops the install. The client is typed to
+these too, so ask `ctx.grant.has(token)` before calling one.
+
+What was skipped at install is granted at the next install or update of the
+extension, not by an ACE Studio update alone.
 
 ***
 

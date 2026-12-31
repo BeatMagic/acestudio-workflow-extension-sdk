@@ -40,7 +40,7 @@ Detected beat times, in seconds from the start of the clip's SOURCE file — pat
 optional bpm?: number;
 ```
 
-The single estimated tempo, exactly as the clip's BPM badge computes it: the V3 octave-aware estimate, falling back to the V1 mean when V3 answers nothing. Absent when the clip has no positive estimate — which is precisely when the badge shows no number. The badge rounds it for display; this is the unrounded value.
+The single estimated tempo, derived from the beats above: the V3 octave-aware estimate, falling back to the V1 mean when V3 answers nothing. Absent when the clip has no positive estimate. Not the number the clip DISPLAYS. The clip's Analyzed BPM starts as this value but is then the user's to edit or clear, so the two part company; this verb keeps reporting the derivation, which is what makes the fingerprint below able to omit it.
 
 ***
 
@@ -94,7 +94,7 @@ optional window?: {
 };
 ```
 
-The stretch of the clip's source an analysis covered, as `clip beat-content` reports it. Source seconds, like the beat times it bounds: `offsetSec` is how far into the source file the analyzed range began, so a clip analyzed from its own visible start carries the visible region's `clipPosSec` here. Present only for a clip that HAS been analyzed, which is what makes an empty answer readable: a window with no beats in it says the analysis ran and found nothing, and no window at all says none ever ran.
+The stretch of the clip's source an analysis covered, as `clip beat-content` reports it. Source seconds, like the beat times it bounds: `offsetSec` is how far into the source file the analyzed range began. Every analysis this app files reads the WHOLE source rather than the audible window (#3663), so it is 0 and a clip's trim-in point does not bound it. Still reported rather than assumed: it is what the beat times are measured from, and a record carried in from a project written before that policy keeps the window it was analyzed with until the clip is analyzed again. Present only for a clip that HAS been analyzed, which is what makes an empty answer readable: a window with no beats in it says the analysis ran and found nothing, and no window at all says none ever ran.
 
 #### endSec
 

@@ -140,7 +140,7 @@ Requires the `audioplugin.write` capability.
 insertChain(params, options?): Promise<FxInsertChainResult>;
 ```
 
-Insert a saved chain into a track's chain at a slot, the way dropping one onto the FX panel does: the inserts already there stay, the saved inserts arrive as fresh instances carrying their saved state. One undo step.
+Insert a saved chain into a track's chain at a slot, the way picking one in the FX Library does: the inserts already there stay, the saved inserts arrive as fresh instances carrying their saved state. One undo step.
 
 Requires the `audioplugin.write` capability.
 

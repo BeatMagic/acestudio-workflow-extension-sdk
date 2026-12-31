@@ -4,6 +4,16 @@ Success payload of `clip get`.
 
 ## Properties
 
+### analyzedBpm?
+
+```ts
+optional analyzedBpm?: number;
+```
+
+The BPM the clip shows: the value `clip set-analyzed-bpm` writes. It starts as the `bpm` of `clip beat-content` and can be edited away from it. Present only for an Audio clip that has one.
+
+***
+
 ### audioMedia?
 
 ```ts
@@ -15,7 +25,7 @@ optional audioMedia?: {
 };
 ```
 
-The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a Video clip: which file it plays, whether that file has loaded, and how its visible region is trimmed out of the source. Not every `ClipVideoMedia` field has a counterpart here: `muted` and `hasAudio` are video-specific concepts (an audio clip's silence is its gain and its `enabled` flag, not a detached-embedded-audio state), and `libraryAsset` has no audio counterpart at all — an audio clip never carries a Library asset reference: the MV drop resolves the active version once and binds a plain file, so there is no `stableId` for a caller to map back to.
+The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a Video clip: which file it plays, whether that file has loaded, and how its visible region is trimmed out of the source. Present only for an Audio clip. Not every `ClipVideoMedia` field has a counterpart here: `muted` and `hasAudio` are video-specific concepts (an audio clip's silence is its gain and its `enabled` flag, not a detached-embedded-audio state), and `libraryAsset` has no audio counterpart at all — an audio clip never carries a Library asset reference: the MV drop resolves the active version once and binds a plain file, so there is no `stableId` for a caller to map back to.
 
 #### clipInSec
 
@@ -23,7 +33,7 @@ The media an Audio clip points at — the counterpart [`ClipVideoMedia`] gives a
 clipInSec: number;
 ```
 
-The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, for the reason [`ClipVideoMedia`]'s `clipInSec` gives (ADR 0069 §1). 0 for an untrimmed clip, and when no source window is knowable (a streaming clip before its download commits a local file, or a clip whose source length has not been established). Read off the clip's stored source window, because a warp-following audio clip's Second geometry is OUTPUT seconds under the map (ADR 0117 §6); a clip playing at its native rate falls back to the visible region's source-seconds offset, where output-local seconds ARE source seconds.
+The clip's *clip in*: the offset into the SOURCE MEDIA at which the visible region starts — the head trimmed off. SECONDS ONLY, for the reason [`ClipVideoMedia`]'s `clipInSec` gives (ADR 0069 §1). 0 for an untrimmed clip, and when no source window is knowable (a streaming clip before its download commits a local file, or a clip whose source length has not been established). Source seconds, not the clip's own: on a warped or stretched clip this is the moment of the source its start plays, read through the warp. Counted in the direction the clip plays, so on a reversed clip from the source's end.
 
 #### loadingState
 
@@ -39,7 +49,7 @@ Audio load state: `not_loaded`, `loaded_success`, or `loaded_failed` — the sam
 sourceDurationSec: number;
 ```
 
-The source file's own length in seconds, on the source-media axis — not the clip's editable canvas, which a remote audio import may grow past the source, and not the clip's visible duration, which a warp-following clip reports as OUTPUT seconds under the map (ADR 0117 §6). 0 when no source length is known: a source that has not yielded decoded audio yet, or a stream that has not finished buffering. Read off the warp model's recorded length for a warp-following clip, and off the audio backend's decoded length for a native-rate one (fresher than the model's record after a sample replacement), where output-local seconds ARE source seconds.
+The source file's own length in seconds, on the source-media axis — not the clip's editable canvas, which a remote audio import may grow past the source. 0 when no source length is known: a source that has not yielded decoded audio yet, or a stream that has not finished buffering. Read off the audio backend's decoded length, which stays fresher than any stored record after a sample replacement.
 
 #### sourcePath
 
@@ -91,6 +101,16 @@ Resolved hex color, upper-case with leading '#'.
 
 ***
 
+### crossfade?
+
+```ts
+optional crossfade?: boolean;
+```
+
+Whether the fade-out is a crossfade into the next clip, which `clip set-fades`' two-clip form sets. Present for the same clip types as `fadeIn`.
+
+***
+
 ### enabled
 
 ```ts
@@ -101,13 +121,63 @@ Whether the clip is enabled. The clip's own switch: a disabled clip is skipped a
 
 ***
 
+### fadeIn?
+
+```ts
+optional fadeIn?: number;
+```
+
+Fade-in length in seconds, `0` when the clip has none. The unit and value `clip set-fades` writes, so it round-trips through that write. Present only for the clip types that have fades (Sing, Instrument, GenericMidi, Audio and Video), the ones `clip set-fades` accepts.
+
+***
+
+### fadeInShape?
+
+```ts
+optional fadeInShape?: number[];
+```
+
+Fade-in curve shape as `[x, y]`, each in [-0.5, 0.5], `[0, 0]` for linear: the vocabulary `clip set-fades` writes, so it round-trips through that write. Present for the same clip types as `fadeIn`.
+
+***
+
+### fadeOut?
+
+```ts
+optional fadeOut?: number;
+```
+
+Fade-out length in seconds, `0` when the clip has none. When the fade-out is a crossfade into the next clip, this is the crossfade's length. Present for the same clip types as `fadeIn`.
+
+***
+
+### fadeOutShape?
+
+```ts
+optional fadeOutShape?: number[];
+```
+
+Fade-out curve shape, as `fadeInShape`. Present for the same clip types as `fadeIn`.
+
+***
+
+### formant?
+
+```ts
+optional formant?: number;
+```
+
+Formant in semitones, -12 to 12: the value `clip set-formant` writes. Present only for an Audio clip.
+
+***
+
 ### gain?
 
 ```ts
 optional gain?: number;
 ```
 
-Clip gain in decibels: `0` is unity and negative values attenuate. The domain is the audio-clip gain range, -70 to +30 (`AudioGainConstantConfig::LEVEL_MIN` … `LEVEL_MAX`) — the range the clip's own gain control drags through, wider than a track's -70 to +6. The same value `clip set-gain` writes, so it round-trips through that write unchanged. Present only for the two clip types `clip set-gain` accepts (Audio and Video).
+Clip gain in decibels: `0` is unity and negative values attenuate. The domain is the audio-clip gain range, -70 to +30 — the range the clip's own gain control drags through, wider than a track's -70 to +6. The same value `clip set-gain` writes, so it round-trips through that write unchanged. Present only for the two clip types `clip set-gain` accepts (Audio and Video).
 
 ***
 
@@ -292,7 +362,7 @@ Pattern end on the global timeline, in ticks.
 nativeUnit: "tick" | "second";
 ```
 
-Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring, which `PatternFactory::preferredGeometryTimeUnit` is the source of truth for: media that plays at wall-clock speed is second-native, content written against the grid is tick-native.
+Which unit an entity's geometry is stored in — the one value that is exact, with the other reported beside it as a conversion under the current tempo curve (ADR 0032 §2-4). Declared here because every group that reports geometry names it. It follows the entity's own anchoring: media that plays at wall-clock speed is second-native, content written against the grid is tick-native.
 
 #### pos
 
@@ -330,6 +400,16 @@ Whether the clip color follows the track color.
 
 ***
 
+### pitch?
+
+```ts
+optional pitch?: number;
+```
+
+Pitch in semitones, -24 to 24: the value `clip set-pitch` writes. Present only for an Audio clip.
+
+***
+
 ### rawName
 
 ```ts
@@ -337,6 +417,16 @@ rawName: string;
 ```
 
 User-supplied name; empty string when the display name is auto-generated.
+
+***
+
+### reversed?
+
+```ts
+optional reversed?: boolean;
+```
+
+Whether the clip plays backwards: the value `clip set-reversed` writes. Present only for an Audio clip.
 
 ***
 
@@ -366,7 +456,7 @@ optional videoMedia?: {
 };
 ```
 
-The media a Video clip points at — the half of a clip's identity its geometry does not carry: which file it shows, which Library asset it references, whether its embedded audio is silent, and how its visible region is trimmed out of the source. On `clip list`'s rows as well as `clip get`, so a caller mirroring the timeline does not need one `clip get` per clip. A still image is placed as a Video clip.
+The media a Video clip points at — the half of a clip's identity its geometry does not carry: which file it shows, which Library asset it references, whether its embedded audio is silent, and how its visible region is trimmed out of the source. Present only for a clip that HAS video media — a Video clip, which is also how a still image is placed. Reported on `clip list`'s rows as well as by `clip get`, so a caller mirroring the timeline does not need one `clip get` per clip.
 
 #### clipInSec
 
@@ -434,3 +524,50 @@ sourcePath: string;
 ```
 
 Absolute path to the backing video or image file. For a Library asset reference this is the version Studio resolved from the active-version map, and it is EMPTY when the map could not resolve one (an unresolved reference — e.g. a project opened away from its Library): the clip is then unavailable rather than pathless, so an empty path is a state to handle, not a malformed result. Reported beside `libraryAsset` rather than instead of it, because it is the file a caller must open to work on the media.
+
+***
+
+### warp?
+
+```ts
+optional warp?: {
+  enabled: boolean;
+  markerCount: number;
+  mode: "general" | "solo" | "speech";
+  stretch: number;
+};
+```
+
+An Audio clip's Warp in brief.
+
+#### enabled
+
+```ts
+enabled: boolean;
+```
+
+Whether Warp is on.
+
+#### markerCount
+
+```ts
+markerCount: number;
+```
+
+How many Warp markers the clip has. Kept while Warp is off.
+
+#### mode
+
+```ts
+mode: "general" | "solo" | "speech";
+```
+
+How Warp plays a clip's audio, named for the material it suits.
+
+#### stretch
+
+```ts
+stretch: number;
+```
+
+The whole-clip stretch: 2 = twice as long as the unstretched clip. Kept, and not heard, while Warp is off.

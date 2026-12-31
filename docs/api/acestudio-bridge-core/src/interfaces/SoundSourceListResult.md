@@ -25,13 +25,14 @@ soundSources: {
   group?: string;
   id?: number;
   isCollected?: boolean;
+  isShared?: boolean;
   kind: "instrument" | "voice" | "choir" | "ensemble" | "external-instrument";
   memberCount?: number;
   modelId?: number;
   modelName?: string;
   name: string;
   nativeLanguage?: string;
-  origin?: "cloned" | "premade" | "community" | "blended";
+  origin?: "customized" | "cloned" | "premade" | "community" | "blended";
   ref: string;
   seedCount?: number;
   supportedLanguages?: string[];
@@ -41,7 +42,7 @@ soundSources: {
 }[];
 ```
 
-Every source matching the filters, across every kind. Never truncated and never deduplicated by name: two sources can legitimately share one.
+Every source on offer that matches the filters, across every kind; a pre-made voice the Voice Library no longer offers is not listed. Never truncated and never deduplicated by name: two sources can legitimately share one.
 
 #### category?
 
@@ -81,7 +82,7 @@ Which model generations recommend a model for this voice. Reported per row and o
 optional group?: string;
 ```
 
-The raw group discriminator behind `origin`: empty for pre-made, '#' for cloned, '@' for community, the blended-voice library id for a blend. Reported for continuity with the project file; prefer `ref`.
+The raw group discriminator behind `origin`: empty for pre-made, '#' for cloned, '@' for community, the library id for a blend or a customized choir or ensemble. Reported for continuity with the project file; prefer `ref`.
 
 #### id?
 
@@ -98,6 +99,14 @@ optional isCollected?: boolean;
 ```
 
 Whether a community voice is already in your library. Community voices only; an uncollected voice must be collected before it will load.
+
+#### isShared?
+
+```ts
+optional isShared?: boolean;
+```
+
+Whether this is a cloned voice privately shared to your account (Voice Cloning's Private Share), rather than one you cloned yourself. Present only on shared voices -- your own cloned voices omit the key.
 
 #### kind
 
@@ -150,7 +159,7 @@ Full English name of the language this source sings natively -- what its trainin
 #### origin?
 
 ```ts
-optional origin?: "cloned" | "premade" | "community" | "blended";
+optional origin?: "customized" | "cloned" | "premade" | "community" | "blended";
 ```
 
 Where a sound source comes from: the Voice Library's tabs, which is how a user thinks about it, and the project file's `group` discriminator spelled in words. An external instrument has none — it comes from the plugin scan, not from the account's library.

@@ -16,20 +16,33 @@ successful handshake, and a second on the same connection is refused.
 
 ***
 
+### oldestProtocolVersion?
+
+```ts
+optional oldestProtocolVersion?: number;
+```
+
+The oldest version the peer still speaks; absent when it speaks only
+`protocolVersion`. The host picks the newest version both ends speak and
+refuses the session when there is none.
+
+***
+
 ### protocolVersion
 
 ```ts
 protocolVersion: number;
 ```
 
-The version of this handshake's wire contract that the peer speaks.
+The newest version of this wire contract that the peer speaks.
 
 One number for the seam rather than one per driver: the MV runtime host
 and the extension host serve the same core methods to the same client
-library, and that library announces a single version to whichever socket
-it opens, so two numbers would leave it able to satisfy only one of them.
-Any difference fails the handshake — the value is the major, and there is
-no minor to tolerate.
+library, and that library announces the same versions to whichever socket
+it opens.
+
+It goes up only for a change that breaks the other side. An addition does
+not move it, so there is no minor number either.
 
 ***
 

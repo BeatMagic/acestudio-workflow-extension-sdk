@@ -10,7 +10,7 @@ Success payload of `audio-plugin find-presets`.
 instanceId: string;
 ```
 
-Instance id of the plugin that was read. Session-scoped.
+Instance id of the plugin that was read.
 
 ***
 

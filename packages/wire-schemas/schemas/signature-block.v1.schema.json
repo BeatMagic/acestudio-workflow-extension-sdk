@@ -5,7 +5,6 @@
   "description": "The `_signature/block.json` the signing service inserts into a signed .aceworkflow archive. The root object is the wire form; `payload` is base64 of the exact signed bytes, which decode to a JSON object valid against `#/$defs/payload`. Signatures are Ed25519 over those exact bytes — verifiers verify before parsing and never re-serialize.",
   "type": "object",
   "required": ["payload", "signature", "chain"],
-  "additionalProperties": false,
   "properties": {
     "payload": { "$ref": "#/$defs/base64" },
     "signature": { "$ref": "#/$defs/ed25519Signature" },
@@ -22,7 +21,6 @@
       "description": "Decoded signed payload. `signedAt` is stamped from the server clock at signing (the signer is the timestamp authority).",
       "type": "object",
       "required": ["format", "formatVersion", "extensionId", "developerId", "class", "version", "signedAt", "files"],
-      "additionalProperties": false,
       "properties": {
         "format": { "const": "acestudio.workflowext.signature-block" },
         "formatVersion": { "const": 1 },
@@ -63,10 +61,10 @@
       "description": "A certificate statement envelope; its payload decodes per certificate-statement.v1.schema.json.",
       "type": "object",
       "required": ["payload", "signature"],
-      "additionalProperties": false,
       "properties": {
         "payload": { "$ref": "#/$defs/base64" },
-        "signature": { "$ref": "#/$defs/ed25519Signature" }
+        "signature": { "$ref": "#/$defs/ed25519Signature" },
+        "chain": false
       }
     },
     "developerSlug": {

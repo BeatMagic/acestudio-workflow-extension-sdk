@@ -103,7 +103,6 @@ describe("verifyKeyDirectory", () => {
       directoryPayload({ sequence: 0 }),
       directoryPayload({ format: "acestudio.workflowext.trust-registry" }),
       directoryPayload({ signedBy: "Root-1" }),
-      directoryPayload({ extra: true }),
       directoryPayload({ revokedIntermediates: [{ keyId: "x", revokedFrom: -1 }] }),
       directoryPayload({ intermediates: [{ payload: "not base64!", signature: "x" }] }),
     ];
@@ -113,17 +112,18 @@ describe("verifyKeyDirectory", () => {
     }
   });
 
-  it("rejects an envelope item carrying extra keys", async () => {
+  it("reads past fields a later format added, at every level", async () => {
     const { key, trusted } = await makeRoot();
     const { intermediateCertificate } = await makeTestKeys();
     const bytes = await signedBytes(
       key,
-      directoryPayload({ intermediates: [{ ...intermediateCertificate, extra: true }] }),
+      directoryPayload({
+        later: true,
+        intermediates: [{ ...intermediateCertificate, later: true }],
+        revokedIntermediates: [{ keyId: "intermediate-0", revokedFrom: 1, later: true }],
+      }),
     );
-    expect(await verifyKeyDirectory(bytes, [trusted])).toEqual({
-      ok: false,
-      reason: "invalid-payload",
-    });
+    expect((await verifyKeyDirectory(bytes, [trusted])).ok).toBe(true);
   });
 
   it("rejects a signedBy naming a different key than the one that verified", async () => {
@@ -162,7 +162,6 @@ describe("verifyRootRevocation", () => {
     for (const payload of [
       revocationPayload({ reason: "" }),
       revocationPayload({ revokedFrom: 1.5 }),
-      revocationPayload({ note: "extra" }),
     ]) {
       expect(await verifyRootRevocation(await signedBytes(key, payload), [trusted])).toEqual({
         ok: false,

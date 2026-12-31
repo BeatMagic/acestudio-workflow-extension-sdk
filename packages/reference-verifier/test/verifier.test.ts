@@ -6,6 +6,7 @@ import {
   utf8Encode,
 } from "@timedomain/workflowext-signed-json";
 import { verifySignedBundle, type TrustedRoot } from "@timedomain/workflowext-verifier";
+import type { SignatureBlockPayload } from "@timedomain/workflowext-wire-schemas";
 import {
   buildSignedBundle,
   CERT_VALID_FROM,
@@ -36,6 +37,12 @@ describe("verifySignedBundle — the client's conclusion (ADR 0089 §4-5)", () =
     if (!verdict.ok) return;
     expect(verdict.payload.extensionId).toBe("acestudio.mv-runtime");
     expect(verdict.payload.signedAt).toBeGreaterThan(CERT_VALID_FROM);
+  });
+
+  it("reads past a payload field a later format added", async () => {
+    const later = { later: { field: 1 } } as Partial<SignatureBlockPayload>;
+    const bundle = await buildSignedBundle(keys, files, later);
+    expect((await verifySignedBundle(bundle, trustedRoots)).ok).toBe(true);
   });
 
   it("rejects a bundle with no signature block as missing-signature-block", async () => {

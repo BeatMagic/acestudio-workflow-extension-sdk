@@ -77,8 +77,6 @@ export function parseCertificatePayload(payloadBytes: Uint8Array): CertificatePa
   }
   if (typeof value !== "object" || value === null) return null;
   const candidate = value as Record<string, unknown>;
-  const knownKeys = ["format", "formatVersion", "keyId", "publicKey", "role", "validFrom", "signedBy"];
-  if (Object.keys(candidate).some((key) => !knownKeys.includes(key))) return null;
   if (candidate.format !== CERTIFICATE_FORMAT) return null;
   if (candidate.formatVersion !== 1) return null;
   if (!isKeyId(candidate.keyId)) return null;

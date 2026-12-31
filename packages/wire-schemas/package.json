@@ -23,7 +23,7 @@
     "./schemas/*": "./dist/schemas/*"
   },
   "dependencies": {
-    "@timedomain/workflowext-signed-json": "^0.1.0"
+    "@timedomain/workflowext-signed-json": "^0.1.4"
   },
   "devDependencies": {
     "ajv": "^8"

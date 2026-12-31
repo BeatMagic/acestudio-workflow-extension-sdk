@@ -1,6 +1,6 @@
 {
   "name": "@timedomain/aceworkflow",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "description": "Package, sign, and verify your ACE Studio extension before publishing it.",
   "license": "MIT",

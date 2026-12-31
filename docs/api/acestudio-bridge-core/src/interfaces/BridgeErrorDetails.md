@@ -51,7 +51,7 @@ PROTOCOL_VERSION_MISMATCH: {
 actual: number;
 ```
 
-The version the host said it accepted.
+The version the host accepted, or the newest it speaks when it refused.
 
 #### expected
 

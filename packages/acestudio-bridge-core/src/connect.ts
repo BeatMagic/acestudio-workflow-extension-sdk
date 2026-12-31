@@ -14,7 +14,7 @@
 
 import { buildBindings, type OperationWarning } from "./bindings.js";
 import { createDebugLog, type DebugLog } from "./debug.js";
-import { BridgeError, describeCause } from "./errors.js";
+import { BridgeError, describeCause, isCode } from "./errors.js";
 import { PUBLIC_SURFACE, type CapabilityToken, type DriverSurface, type PublicBindings } from "./generated/bindings.js";
 import {
   SessionClient,
@@ -302,7 +302,7 @@ export async function connect<Bindings = PublicBindings>(
     ) as unknown as BridgeConnection<Bindings>;
   } catch (cause) {
     peer.close();
-    const failure = handshakeFailure(cause);
+    const failure = protocolRefusal(cause) ?? handshakeFailure(cause);
     debug(`handshake: refused with ${failure.code}`);
     throw failure;
   }
@@ -491,6 +491,25 @@ function handshakeFailure(cause: unknown): BridgeError {
     code: "HANDSHAKE_FAILED",
     message: `The ACE Studio bridge refused the handshake: ${describeCause(cause)}`,
     hint: "check the auth token and that the requested capabilities are inside this surface",
+    cause,
+  });
+}
+
+/**
+ * The host's own statement that the two share no protocol version, with the newest one
+ * it speaks. It is the one refusal the user can act on: one of the two needs updating.
+ */
+function protocolRefusal(cause: unknown): BridgeError | undefined {
+  if (!isCode(cause, "PROTOCOL_VERSION_MISMATCH") || typeof cause.details.actual !== "number") {
+    return undefined;
+  }
+  return new BridgeError({
+    code: "PROTOCOL_VERSION_MISMATCH",
+    message:
+      `This SDK speaks bridge protocol ${OLDEST_PROTOCOL_VERSION} to ${PROTOCOL_VERSION}, and the newest the ` +
+      `connected ACE Studio speaks is ${cause.details.actual}.`,
+    details: { expected: PROTOCOL_VERSION, actual: cause.details.actual },
+    hint: "update whichever of ACE Studio and this SDK is older",
     cause,
   });
 }

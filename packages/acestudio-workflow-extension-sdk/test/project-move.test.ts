@@ -176,6 +176,26 @@ describe("the manifest and the hook have to agree", () => {
     logged.mockRestore();
   });
 
+  it("refuses to start when the token is one it says it can do without", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { exitCode } = startRun(
+      {
+        manifest: {
+          ...MOVER,
+          capabilities: [],
+          optionalCapabilities: ["session.move"],
+        } as const satisfies ExtensionManifest,
+        activate: () => undefined,
+        quiesce: () => undefined,
+      },
+      { host: { grantedTokens: [] } },
+    );
+
+    await expect(exitCode).resolves.toBe(2);
+    expect(logged.mock.calls.flat().join("\n")).toContain("`session.move` cannot be in `optionalCapabilities`");
+    logged.mockRestore();
+  });
+
   it("refuses to start when a quiesce is declared without the token", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { exitCode } = startRun(

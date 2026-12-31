@@ -129,6 +129,24 @@ describe("connect", () => {
     expect(error.message).toContain(String(PROTOCOL_VERSION + 1));
   });
 
+  it("passes on a host's refusal over the protocol, with the version it speaks", async () => {
+    const { client, host: hostTransport } = createTransportPair();
+    new ScriptedHostPeer(hostTransport, {
+      handshakeFault: {
+        code: -32001,
+        message: "no bridge protocol version in common",
+        data: { code: "PROTOCOL_VERSION_MISMATCH", details: { actual: PROTOCOL_VERSION - 1 } },
+      },
+    });
+
+    const error = await connect({ transport: client, authToken: "t" }).catch((reason: unknown) => reason);
+
+    if (!isCode(error, "PROTOCOL_VERSION_MISMATCH")) {
+      throw new Error(`expected a protocol mismatch, got ${String(error)}`);
+    }
+    expect(error.details).toEqual({ expected: PROTOCOL_VERSION, actual: PROTOCOL_VERSION - 1 });
+  });
+
   it("fails the handshake when the host's answer is not a handshake response", async () => {
     const { client, host: hostTransport } = createTransportPair();
     new ScriptedHostPeer(hostTransport, { handshakeResult: { acceptedProtocolVersion: PROTOCOL_VERSION } });

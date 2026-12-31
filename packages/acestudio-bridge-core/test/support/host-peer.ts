@@ -103,6 +103,8 @@ export interface ScriptedHostOptions {
   acceptedProtocolVersion?: number;
   /** Answer the handshake with this instead of a well-formed response. */
   handshakeResult?: unknown;
+  /** Refuse the handshake with this. */
+  handshakeFault?: JsonRpcFault;
   /**
    * What each canonical operation path answers — a fixed answer, or one computed
    * from the invocation. A path with no entry answers `UNKNOWN_COMMAND`, as an
@@ -377,6 +379,9 @@ export class ScriptedHostPeer {
         message: "unauthorized",
         data: { code: "SESSION_INVALID" },
       } satisfies JsonRpcFault;
+    }
+    if (this.options.handshakeFault !== undefined) {
+      throw this.options.handshakeFault;
     }
     if (this.options.handshakeResult !== undefined) {
       return this.options.handshakeResult;

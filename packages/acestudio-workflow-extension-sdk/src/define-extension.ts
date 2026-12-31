@@ -372,7 +372,15 @@ class ExtensionRun<M extends ExtensionManifest> {
    * @throws ExtensionError when the manifest and the hooks disagree.
    */
   private requireMoveHandlersToMatchManifest(): void {
-    const requested = this.requestedCapabilities().includes(SESSION_MOVE);
+    const { capabilities, optionalCapabilities } = this.definition.manifest;
+    if (optionalCapabilities?.includes(SESSION_MOVE) === true) {
+      throw new ExtensionError(`\`${SESSION_MOVE}\` cannot be in \`optionalCapabilities\``, {
+        hint:
+          "move it to `capabilities` — an ACE Studio that did not grant it would move the project " +
+          "folder without asking this extension to stop writing first",
+      });
+    }
+    const requested = capabilities.includes(SESSION_MOVE);
     const { quiesce, resume } = this.definition;
     if (requested) {
       if (quiesce === undefined) {

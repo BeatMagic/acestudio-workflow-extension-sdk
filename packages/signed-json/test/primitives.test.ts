@@ -21,6 +21,37 @@ describe("byte encodings", () => {
     expect(() => fromBase64("not base64!!")).toThrow();
   });
 
+  it("accepts and refuses exactly what the wire format's pattern does", () => {
+    const pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+    const accepts = (text: string): boolean => {
+      try {
+        fromBase64(text);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    // Every text of up to 8 characters over one of each kind that matters.
+    let texts = [""];
+    for (let length = 0; length <= 8; length += 1) {
+      for (const text of texts) expect(accepts(text), JSON.stringify(text)).toBe(pattern.test(text));
+      texts = texts.flatMap((text) => ["A", "=", "-"].map((next) => text + next));
+    }
+    for (let code = 0; code < 0x180; code += 1) {
+      const text = `AAA${String.fromCharCode(code)}`;
+      expect(accepts(text), `code ${code}`).toBe(pattern.test(text));
+    }
+    for (const text of ["QUJD\n", "QUJ\n", "QUI=\n", " QUJD", "QUJDQQ==QUJD", "QUJD\u{1f3b5}QQ"]) {
+      expect(accepts(text), JSON.stringify(text)).toBe(pattern.test(text));
+    }
+  });
+
+  it("reads base64 as long as the block of a bundle with 100,000 files", () => {
+    const bytes = new Uint8Array(16 * 1024 * 1024).fill(0x5a);
+    expect(fromBase64(toBase64(bytes)).length).toBe(bytes.length);
+    expect(() => fromBase64(`${toBase64(bytes)}!AAA`)).toThrow("malformed base64");
+  });
+
   it("encodes lowercase hex", () => {
     expect(toHex(new Uint8Array([0xde, 0xad, 0xbe, 0xef]))).toBe("deadbeef");
     expect(fromHex("deadbeef")).toEqual(new Uint8Array([0xde, 0xad, 0xbe, 0xef]));

@@ -24,6 +24,11 @@ describe("parseArgs", () => {
     expect(parsed.options.adHoc).toBe(true);
   });
 
+  it("reads where to release to", () => {
+    const { options } = parseArgs(["release", "b.aceworkflow", "--channel", "test", "--install-if-missing"]);
+    expect(options).toMatchObject({ channel: "test", installIfMissing: true });
+  });
+
   it("rejects an unknown option", () => {
     expect(() => parseArgs(["sign", "--nope"])).toThrow(UsageError);
   });
@@ -78,6 +83,10 @@ describe("exitForServiceCode", () => {
     expect(exitForServiceCode("rate-limited")).toBe(ExitCode.RateLimited);
     expect(exitForServiceCode("bundle-too-large")).toBe(ExitCode.BundleTooLarge);
     expect(exitForServiceCode("invalid-version")).toBe(ExitCode.ManifestInvalid);
+    expect(exitForServiceCode("quota-exceeded")).toBe(ExitCode.RateLimited);
+    expect(exitForServiceCode("file-list-too-large")).toBe(ExitCode.BundleTooLarge);
+    expect(exitForServiceCode("release-not-granted")).toBe(ExitCode.IdentityRefused);
+    expect(exitForServiceCode("files-mismatch")).toBe(ExitCode.VerifyFailed);
   });
 
   it("maps every way the service refuses an identity to IdentityRefused", () => {

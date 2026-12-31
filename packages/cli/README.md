@@ -11,6 +11,8 @@ aceworkflow pack   <dir> [-o <out.aceworkflow>]     pack a source tree (local, d
 aceworkflow submit <bundle.aceworkflow> [-o <out>]  submit a prebuilt bundle to be signed
 aceworkflow verify <bundle.aceworkflow> [--roots <file>]   check a signed bundle
 aceworkflow sign   <dir|bundle> [-o <out>] [--roots <file>]   pack → submit → self-verify → write
+aceworkflow release <signed bundle> --channel test|production [--install-if-missing]
+                                                    make it the version ACE Studio installs by itself
 
 aceworkflow login  [--token <bearer> | --ad-hoc]    store a credential for a service
 aceworkflow logout                                  forget the stored credential
@@ -18,8 +20,46 @@ aceworkflow whoami                                  show the resolved credential
 ```
 
 Global options: `--service <url>` (defaults to production), `--token <bearer>`,
-`--roots <file>` (trust anchor for `verify` and `sign`'s self-verify),
-`--json`, `--quiet`, `-y/--yes`, `--help`, `--version`.
+`--roots <file>` (trust anchor for `verify`, and for the check that `sign` and
+`release` make themselves), `--json`, `--quiet`, `-y/--yes`, `--help`, `--version`.
+
+## What goes into a bundle
+
+`pack` and `sign <dir>` take every regular file of the directory. Symbolic links are
+left out, so that a link can never pull in something from outside of it, and a warning
+says how many there were. The same files always give the same bytes.
+
+`sign <bundle>` and `submit` keep the compressed data of a bundle as it is, and write
+the archive around it anew. An archive comment, directory entries and bytes that belong
+to no file do not end up in the signed bundle.
+
+## Large bundles
+
+A bundle and the files in it may be of any size. They are read and written in pieces, so
+memory does not grow with them, but the disk needs room for a second copy: the bundle is
+built next to the output, as `.aceworkflow-<output>.partial`, and moved into place when it
+is signed. The service signs up to 100,000 files.
+
+What the service signs is the list of file hashes. It may also ask for the bundle itself,
+to keep it for a while in case of abuse. The bundle is then uploaded in parts, and what
+fails for a passing reason is tried again. If the upload is interrupted all the same, run
+the same command again: it continues where it stopped, for a day, as long as the files
+are the same.
+
+An older signing service takes whole bundles only. The CLI notices that by itself, and
+says so when the bundle is over that service's limits: 32 MiB, or 16 MiB when signing
+ad-hoc, 96 MiB unpacked, and 10,000 files.
+
+## Releasing
+
+`release` is for ACE Studio's own extensions. It gives a signed bundle to the update
+registry, and every Studio that follows the channel then installs that version by itself.
+The extension and the version come from the bundle. It needs an API token with the
+`release` scope for that extension and channel. An ad-hoc identity cannot release.
+
+With `--install-if-missing`, Studios that do not have the extension install it too. If the
+result says `"offered": false`, a higher version already covers every Studio that could
+run this one.
 
 ## Credentials
 
@@ -58,4 +98,5 @@ baked into this package.
 A non-TTY session never prompts; `-y` forces the same. `--json` emits a single
 machine-readable object on stdout on every path — a result on success,
 `{ error, code }` on failure — and the process exit code maps the service's
-own refusal codes (see `ExitCode`).
+own refusal codes (see `ExitCode`). Progress is shown only on a terminal, on stderr,
+and never with `--json` or `--quiet`.

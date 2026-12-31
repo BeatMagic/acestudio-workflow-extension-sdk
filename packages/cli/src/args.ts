@@ -5,11 +5,13 @@ export interface CliOptions {
   out?: string;
   roots?: string;
   token?: string;
+  channel?: string;
   json: boolean;
   quiet: boolean;
   yes: boolean;
   adHoc: boolean;
   noVerify: boolean;
+  installIfMissing: boolean;
   help: boolean;
   version: boolean;
 }
@@ -21,7 +23,16 @@ export interface ParsedArgs {
 }
 
 function defaults(): CliOptions {
-  return { json: false, quiet: false, yes: false, adHoc: false, noVerify: false, help: false, version: false };
+  return {
+    json: false,
+    quiet: false,
+    yes: false,
+    adHoc: false,
+    noVerify: false,
+    installIfMissing: false,
+    help: false,
+    version: false,
+  };
 }
 
 /**
@@ -80,6 +91,13 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         break;
       case "--token":
         options.token = takeValue();
+        break;
+      case "--channel":
+        options.channel = takeValue();
+        break;
+      case "--install-if-missing":
+        noValue();
+        options.installIfMissing = true;
         break;
       case "--json":
         noValue();

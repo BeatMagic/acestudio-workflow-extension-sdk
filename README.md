@@ -25,7 +25,7 @@ The toolchain CLI:
 
 | Package                                 | Role                                                                    |
 | --------------------------------------- | ----------------------------------------------------------------------- |
-| `@timedomain/aceworkflow`               | The `aceworkflow` CLI: pack, submit, verify, and sign extension bundles |
+| `@timedomain/aceworkflow`               | The `aceworkflow` CLI: pack, sign, verify, and release extension bundles |
 
 Signing libraries, used by the CLI and by the service:
 

@@ -1,23 +1,42 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { PACK_MODIFIED_AT } from "./bundle/constants";
-import { deriveBundleName, deriveDeveloperId, extensionSlug, packDir, PackError } from "./bundle/pack";
-import { writeZip } from "./bundle/zip";
+import { access, constants, open, rename, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { SIGNATURE_BLOCK_PATH, type TrustedRoot } from "@timedomain/workflowext-verifier";
+import { hashFile } from "./bundle/hash";
+import {
+  bundleFilename,
+  deriveBundleName,
+  deriveDeveloperId,
+  deriveExtensionId,
+  MANIFEST_PATH,
+  MAX_MANIFEST_BYTES,
+} from "./bundle/manifest";
+import { listSourceTree, PackError, packTree, readTreeManifest, type SourceTree } from "./bundle/pack";
+import { withWorkingFile } from "./bundle/working-file";
+import { ZipError } from "./bundle/zip-format";
+import { withZip } from "./bundle/zip-reader";
+import { ZipWriter } from "./bundle/zip-writer";
 import type { Ctx } from "./context";
 import { classifyCredential, type CredentialKind } from "./credentials/classify";
-import { checkDeveloperSlug } from "./credentials/developer-id";
-import { lookupDeveloper } from "./trust/registry";
-import { prefersAdHoc, setPrefersAdHoc } from "./settings";
+import { checkDeveloperSlug, developerIdOf } from "./credentials/developer-id";
 import { resolveCredential, TOKEN_ENV_VAR } from "./credentials/resolve";
-import { readZip, ZipError } from "./bundle/zip";
 import { ExitCode, exitForServiceCode } from "./exit-codes";
-import { mintAdhocIdentity, submitBundle, type SignedResult } from "./submit/client";
-import type { TrustedRoot } from "@timedomain/workflowext-verifier";
+import { prefersAdHoc, setPrefersAdHoc } from "./settings";
+import {
+  isMissingRoute,
+  malformedResponse,
+  mintAdhocIdentity,
+  requestRelease,
+  type ServiceError,
+  type SignedResult,
+} from "./submit/client";
+import { signInto, uploadPort, type UnsignedBundle } from "./submit/sign";
+import { requestWithUpload } from "./submit/upload";
+import { lookupDeveloper } from "./trust/registry";
 import { defaultRoots, loadRoots, RootsError } from "./verify/roots";
-import { verifyBundleBytes } from "./verify/verify";
-import { ZIP_LIMITS } from "./bundle/constants";
+import { verifyBundle } from "./verify/verify";
 
 const SIGN_OUTPUT_DIR = "dist";
+const RELEASE_CHANNELS = ["test", "production"];
 
 function requirePositional(ctx: Ctx, name: string): string | null {
   const value = ctx.positionals[0];
@@ -40,19 +59,25 @@ async function resolveRoots(ctx: Ctx): Promise<TrustedRoot[]> {
 
 function signedFilename(result: SignedResult): string {
   if (result.filename !== null && result.filename.length > 0) return result.filename;
-  if (result.extensionId.length > 0 && result.version.length > 0) {
-    return `${extensionSlug(result.extensionId)}-${result.version}.aceworkflow`;
-  }
-  return "signed.aceworkflow";
+  return bundleFilename(result.extensionId, result.version);
 }
 
 function maskBearer(bearer: string): string {
   return bearer.length > 12 ? `${bearer.slice(0, 5)}…${bearer.slice(-4)}` : "…";
 }
 
-async function writeOutput(path: string, bytes: Uint8Array): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, bytes);
+async function isReadableFile(path: string): Promise<boolean> {
+  try {
+    await access(path, constants.R_OK);
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function serviceFailure(ctx: Ctx, error: ServiceError): number {
+  ctx.reporter.failure(error.message, error.code);
+  return exitForServiceCode(error.code);
 }
 
 type Acquired = { ok: true; bearer: string; developerId?: string } | { ok: false; exit: ExitCode };
@@ -81,8 +106,10 @@ async function warnIfShadowingStored(ctx: Ctx, source: "flag" | "env", declared:
  * developer chooses it (ADR 0098 §3). It is the authority on *which* identity
  * this submission is for; the stored credential and the trust registry are
  * only ways to check that claim before the service does.
+ *
+ * `mayMint` is false for what no ad-hoc identity can do.
  */
-async function acquireBearer(ctx: Ctx, declared: string | null): Promise<Acquired> {
+async function acquireBearer(ctx: Ctx, declared: string | null, mayMint = true): Promise<Acquired> {
   const resolved = await resolveCredential({
     explicitToken: ctx.options.token,
     env: ctx.env,
@@ -103,7 +130,7 @@ async function acquireBearer(ctx: Ctx, declared: string | null): Promise<Acquire
   // Either said now, or said once at `login --ad-hoc` and remembered. The
   // stored answer is an explicit choice recorded, not a silent fallback: with
   // neither, a missing credential is still an error rather than a quiet mint.
-  const adHoc = ctx.options.adHoc || (await prefersAdHoc(ctx.service.url.origin, ctx.appDataDir));
+  const adHoc = mayMint && (ctx.options.adHoc || (await prefersAdHoc(ctx.service.url.origin, ctx.appDataDir)));
 
   if (adHoc) {
     if (declared === null) {
@@ -143,7 +170,9 @@ async function acquireBearer(ctx: Ctx, declared: string | null): Promise<Acquire
   }
 
   ctx.reporter.failure(
-    "no credential for this service; run `aceworkflow login`, pass --token, or pass --ad-hoc",
+    mayMint
+      ? "no credential for this service; run `aceworkflow login`, pass --token, or pass --ad-hoc"
+      : "no credential for this service; run `aceworkflow login` or pass --token",
     "missing-credential",
   );
   return { ok: false, exit: ExitCode.MissingCredential };
@@ -197,21 +226,6 @@ async function registryRoots(ctx: Ctx): Promise<TrustedRoot[]> {
   }
 }
 
-/**
- * A prebuilt bundle's entries, for the manifest checks. Tolerant on purpose: a
- * bundle this cannot open is one the service will reject with its own reason,
- * and refusing to submit it here would only replace that reason with a worse
- * one.
- */
-async function entriesOf(bytes: Uint8Array): Promise<readonly { path: string; bytes: Uint8Array }[]> {
-  try {
-    return await readZip(bytes, ZIP_LIMITS);
-  } catch (error) {
-    if (error instanceof ZipError) return [];
-    throw error;
-  }
-}
-
 /** Mints under a chosen id and caches the result, id included, for continuity. */
 async function mintAndStore(ctx: Ctx, developerId: string): Promise<Acquired> {
   const mint = await mintAdhocIdentity(ctx.service.url, developerId);
@@ -228,22 +242,39 @@ async function mintAndStore(ctx: Ctx, developerId: string): Promise<Acquired> {
   return { ok: true, bearer: mint.value.secret, developerId: mint.value.developerId };
 }
 
+/** Lists a source directory, or reports why it cannot be packed. */
+async function readSourceTree(ctx: Ctx, dir: string): Promise<SourceTree | null> {
+  let tree: SourceTree;
+  try {
+    tree = await listSourceTree(dir);
+  } catch (error) {
+    if (!(error instanceof PackError)) throw error;
+    ctx.reporter.failure(error.message, "pack-failed");
+    return null;
+  }
+  const [example] = tree.symlinks;
+  if (example !== undefined) {
+    const count = tree.symlinks.length;
+    ctx.reporter.warn(
+      `left out ${count} symbolic link${count === 1 ? "" : "s"} (${example}${count === 1 ? "" : ", …"}): ` +
+        "a bundle holds regular files only",
+    );
+  }
+  return tree;
+}
+
+function sizeOf({ files }: SourceTree): number {
+  return files.reduce((sum, file) => sum + file.size, 0);
+}
+
 export async function cmdPack(ctx: Ctx): Promise<number> {
   const dir = requirePositional(ctx, "<dir>");
   if (dir === null) return ExitCode.Usage;
 
-  let files;
-  try {
-    files = await packDir(atCwd(ctx, dir));
-  } catch (error) {
-    if (error instanceof PackError) {
-      ctx.reporter.failure(error.message, "pack-failed");
-      return ExitCode.Generic;
-    }
-    throw error;
-  }
+  const tree = await readSourceTree(ctx, atCwd(ctx, dir));
+  if (tree === null) return ExitCode.Generic;
 
-  const name = deriveBundleName(files);
+  const name = deriveBundleName(await readTreeManifest(tree));
   const outPath =
     ctx.options.out !== undefined ? atCwd(ctx, ctx.options.out) : name !== null ? join(ctx.cwd, name) : null;
   if (outPath === null) {
@@ -251,12 +282,19 @@ export async function cmdPack(ctx: Ctx): Promise<number> {
     return ExitCode.Usage;
   }
 
-  const bytes = await writeZip(files, PACK_MODIFIED_AT);
-  await writeOutput(outPath, bytes);
-  ctx.reporter.result(`packed ${dir} → ${outPath} (${files.length} entries)`, {
+  await withWorkingFile(outPath, async (path) => {
+    const file = await open(path, "wx");
+    try {
+      await packTree(tree, new ZipWriter(file), ctx.reporter.track("packing", sizeOf(tree)));
+    } finally {
+      await file.close();
+    }
+    await rename(path, outPath);
+  });
+  ctx.reporter.result(`packed ${dir} → ${outPath} (${tree.files.length} entries)`, {
     command: "pack",
     output: outPath,
-    entries: files.length,
+    entries: tree.files.length,
   });
   return ExitCode.Success;
 }
@@ -276,15 +314,13 @@ export async function cmdVerify(ctx: Ctx): Promise<number> {
     throw error;
   }
 
-  let bytes: Uint8Array;
-  try {
-    bytes = new Uint8Array(await readFile(atCwd(ctx, bundle)));
-  } catch {
+  const path = atCwd(ctx, bundle);
+  if (!(await isReadableFile(path))) {
     ctx.reporter.failure(`cannot read ${bundle}`, "io-error");
     return ExitCode.Generic;
   }
 
-  const result = await verifyBundleBytes(bytes, roots);
+  const result = await verifyBundle(path, roots, ctx.reporter.track("verifying", (await stat(path)).size));
   if (!result.ok && "malformed" in result) {
     ctx.reporter.failure(`not a valid bundle: ${result.malformed}`, "malformed-archive");
     return ExitCode.VerifyFailed;
@@ -306,38 +342,143 @@ export async function cmdVerify(ctx: Ctx): Promise<number> {
   return ExitCode.Success;
 }
 
+type Checked = { ok: true; verified: boolean | null; bundleSha256: string } | { ok: false; reason: string };
+
+/**
+ * Checks a signed bundle as a client would, and hashes it either way.
+ * `verified` is null when there was no check, by the user's choice or for want
+ * of a trust anchor.
+ */
+async function selfVerify(ctx: Ctx, path: string): Promise<Checked> {
+  const { size } = await stat(path);
+  let roots: TrustedRoot[] | null = null;
+  if (!ctx.options.noVerify) {
+    try {
+      roots = await resolveRoots(ctx);
+    } catch (error) {
+      if (!(error instanceof RootsError)) throw error;
+      // No trust anchor to check against — announce loudly and continue rather
+      // than block signing. This is a config gap (no root embedded yet), not a
+      // bad bundle; --no-verify silences it deliberately.
+      ctx.reporter.step(`! self-verify skipped: ${error.message}`);
+    }
+  }
+  if (roots === null) {
+    const bundleSha256 = await hashFile(path, ctx.reporter.track("hashing", size));
+    return { ok: true, verified: null, bundleSha256 };
+  }
+  const check = await verifyBundle(path, roots, ctx.reporter.track("verifying", size));
+  if (check.ok) return { ok: true, verified: true, bundleSha256: check.bundleSha256 };
+  return { ok: false, reason: "malformed" in check ? check.malformed : check.verdict.reason };
+}
+
+/** What `sign` and `submit` are given: its manifest, for the identity it names, and its content. */
+interface SigningInput extends UnsignedBundle {
+  manifest: Uint8Array | null;
+}
+
+/** Opens a prebuilt bundle to be signed, or reports why it cannot be. */
+async function openUnsignedBundle(ctx: Ctx, bundle: string): Promise<SigningInput | null> {
+  const path = atCwd(ctx, bundle);
+  if (!(await isReadableFile(path))) {
+    ctx.reporter.failure(`cannot read ${bundle}`, "io-error");
+    return null;
+  }
+  try {
+    return await withZip(path, async (zip) => {
+      const reserved = zip.entries.find((entry) => /^_signature(\/|$)/.test(entry.path));
+      if (reserved !== undefined) {
+        ctx.reporter.failure(
+          `the bundle carries a reserved "${reserved.path}" entry; pass the unsigned bundle — the signature block goes there`,
+          "already-signed",
+        );
+        return null;
+      }
+      const manifest = zip.entries.find((entry) => entry.path === MANIFEST_PATH);
+      return {
+        manifest:
+          manifest === undefined || manifest.uncompressedSize > MAX_MANIFEST_BYTES
+            ? null
+            : await zip.read(MANIFEST_PATH, MAX_MANIFEST_BYTES),
+        size: zip.size,
+        write: async (writer, onBytes) => {
+          await withZip(path, (again) => again.copyTo(writer, onBytes));
+          await writer.finish();
+        },
+      };
+    });
+  } catch (error) {
+    if (!(error instanceof ZipError)) throw error;
+    ctx.reporter.failure(`malformed archive: ${error.message}`, "malformed-archive");
+    return null;
+  }
+}
+
+/**
+ * The spine of `sign` and `submit`: gets a credential, builds the bundle next
+ * to where it goes, has it signed there, and moves it into place once `check`
+ * has passed. `outDir` is where it goes without `-o`.
+ */
+async function signTo(
+  ctx: Ctx,
+  outDir: string,
+  input: SigningInput,
+  check: (path: string, signed: SignedResult) => Promise<Checked>,
+): Promise<{ outPath: string; signed: SignedResult; checked: Extract<Checked, { ok: true }> } | { exit: number }> {
+  // Before anything long: packing can take minutes, and would be for nothing.
+  const acquired = await acquireBearer(ctx, deriveDeveloperId(input.manifest));
+  if (!acquired.ok) return { exit: acquired.exit };
+
+  const outAt = (name: string): string =>
+    ctx.options.out !== undefined ? atCwd(ctx, ctx.options.out) : join(outDir, name);
+  const expected = outAt(deriveBundleName(input.manifest) ?? "signed.aceworkflow");
+  return withWorkingFile(expected, async (path) => {
+    let outcome;
+    try {
+      outcome = await signInto(ctx, acquired.bearer, input, path);
+    } catch (error) {
+      if (!(error instanceof ZipError)) throw error;
+      ctx.reporter.failure(`malformed archive: ${error.message}`, "malformed-archive");
+      return { exit: exitForServiceCode("malformed-archive") };
+    }
+    if (!outcome.ok) return { exit: serviceFailure(ctx, outcome.error) };
+
+    const { value: signed, settled } = outcome;
+    const checked = await check(path, signed);
+    if (!checked.ok) {
+      // The same signature would only fail again.
+      await settled();
+      ctx.reporter.failure(`self-verify failed: ${checked.reason}`, "verify-rejected");
+      return { exit: ExitCode.VerifyFailed };
+    }
+    const outPath = outAt(signedFilename(signed));
+    await rename(path, outPath);
+    await settled();
+    return { outPath, signed, checked };
+  });
+}
+
 export async function cmdSubmit(ctx: Ctx): Promise<number> {
   const bundle = requirePositional(ctx, "<bundle.aceworkflow>");
   if (bundle === null) return ExitCode.Usage;
+  const input = await openUnsignedBundle(ctx, bundle);
+  if (input === null) return ExitCode.Generic;
 
-  let bytes: Uint8Array<ArrayBuffer>;
-  try {
-    bytes = new Uint8Array(await readFile(atCwd(ctx, bundle)));
-  } catch {
-    ctx.reporter.failure(`cannot read ${bundle}`, "io-error");
-    return ExitCode.Generic;
-  }
-
-  const acquired = await acquireBearer(ctx, deriveDeveloperId(await entriesOf(bytes)));
-  if (!acquired.ok) return acquired.exit;
-
-  const res = await submitBundle(ctx.service.url, acquired.bearer, bytes);
-  if (!res.ok) {
-    ctx.reporter.failure(res.error.message, res.error.code);
-    return exitForServiceCode(res.error.code);
-  }
-
-  const outPath =
-    ctx.options.out !== undefined ? atCwd(ctx, ctx.options.out) : join(ctx.cwd, signedFilename(res.value));
-  await writeOutput(outPath, res.value.signedBundle);
-  ctx.reporter.result(`signed ${res.value.extensionId} ${res.value.version} → ${outPath}`, {
+  const done = await signTo(ctx, ctx.cwd, input, async (path) => ({
+    ok: true,
+    verified: null,
+    bundleSha256: await hashFile(path),
+  }));
+  if ("exit" in done) return done.exit;
+  const { outPath, signed, checked } = done;
+  ctx.reporter.result(`signed ${signed.extensionId} ${signed.version} → ${outPath}`, {
     command: "submit",
     output: outPath,
-    extensionId: res.value.extensionId,
-    developerId: res.value.developerId,
-    version: res.value.version,
-    signedAt: res.value.signedAt,
-    bundleSha256: res.value.bundleSha256,
+    extensionId: signed.extensionId,
+    developerId: signed.developerId,
+    version: signed.version,
+    signedAt: signed.signedAt,
+    bundleSha256: checked.bundleSha256,
   });
   return ExitCode.Success;
 }
@@ -347,10 +488,6 @@ export async function cmdSign(ctx: Ctx): Promise<number> {
   if (input === null) return ExitCode.Usage;
   const inputPath = atCwd(ctx, input);
 
-  let unsigned: Uint8Array<ArrayBuffer>;
-  // Assigned on both paths below — a packed dir keeps the file set it just
-  // built, a prebuilt bundle is reopened for it.
-  let entries: readonly { path: string; bytes: Uint8Array }[];
   let isDirectory: boolean;
   try {
     isDirectory = (await stat(inputPath)).isDirectory();
@@ -359,84 +496,138 @@ export async function cmdSign(ctx: Ctx): Promise<number> {
     return ExitCode.Generic;
   }
 
+  let unsigned: SigningInput | null;
   if (isDirectory) {
-    let files;
-    try {
-      files = await packDir(inputPath);
-    } catch (error) {
-      if (error instanceof PackError) {
-        ctx.reporter.failure(error.message, "pack-failed");
-        return ExitCode.Generic;
-      }
-      throw error;
-    }
-    unsigned = await writeZip(files, PACK_MODIFIED_AT);
-    entries = files;
-    ctx.reporter.step(`✓ packed        ${input} (${files.length} entries)`);
+    const tree = await readSourceTree(ctx, inputPath);
+    if (tree === null) return ExitCode.Generic;
+    unsigned = {
+      manifest: await readTreeManifest(tree),
+      size: sizeOf(tree),
+      write: async (writer, onBytes) => {
+        await packTree(tree, writer, onBytes);
+        ctx.reporter.step(`✓ packed        ${input} (${tree.files.length} entries)`);
+      },
+    };
   } else {
-    try {
-      unsigned = new Uint8Array(await readFile(inputPath));
-    } catch {
-      ctx.reporter.failure(`cannot read ${input}`, "io-error");
-      return ExitCode.Generic;
-    }
-    entries = await entriesOf(unsigned);
+    unsigned = await openUnsignedBundle(ctx, input);
+    if (unsigned === null) return ExitCode.Generic;
   }
 
-  const acquired = await acquireBearer(ctx, deriveDeveloperId(entries));
-  if (!acquired.ok) return acquired.exit;
-
-  const res = await submitBundle(ctx.service.url, acquired.bearer, unsigned);
-  if (!res.ok) {
-    ctx.reporter.failure(res.error.message, res.error.code);
-    return exitForServiceCode(res.error.code);
-  }
-  const value = res.value;
-  ctx.reporter.step(`✓ submitted     POST /submissions`);
-  ctx.reporter.step(
-    `✓ signed        extension-id=${value.extensionId} version=${value.version} sha256=${value.bundleSha256}`,
-  );
-
-  let verified: boolean | null = null;
-  if (!ctx.options.noVerify) {
-    let roots;
-    try {
-      roots = await resolveRoots(ctx);
-    } catch (error) {
-      if (!(error instanceof RootsError)) throw error;
-      // No trust anchor to check against — announce loudly and continue rather
-      // than block signing. This is a config gap (no root embedded yet), not a
-      // bad bundle; --no-verify silences it deliberately.
-      ctx.reporter.step(`! self-verify skipped: ${error.message}`);
-      roots = null;
+  const done = await signTo(ctx, join(ctx.cwd, SIGN_OUTPUT_DIR), unsigned, async (path, signed) => {
+    const checked = await selfVerify(ctx, path);
+    if (checked.ok) {
+      ctx.reporter.step(
+        `✓ signed        extension-id=${signed.extensionId} version=${signed.version} sha256=${checked.bundleSha256}`,
+      );
+      if (checked.verified === true) ctx.reporter.step(`✓ verified      reference-verifier: ACCEPT`);
     }
-    if (roots !== null) {
-      const check = await verifyBundleBytes(value.signedBundle, roots);
-      if (!check.ok) {
-        const reason = "malformed" in check ? check.malformed : check.verdict.reason;
-        ctx.reporter.failure(`self-verify failed: ${reason}`, "verify-rejected");
-        return ExitCode.VerifyFailed;
-      }
-      verified = true;
-      ctx.reporter.step(`✓ verified      reference-verifier: ACCEPT`);
-    }
-  }
-
-  const outPath =
-    ctx.options.out !== undefined ? atCwd(ctx, ctx.options.out) : join(ctx.cwd, SIGN_OUTPUT_DIR, signedFilename(value));
-  await writeOutput(outPath, value.signedBundle);
+    return checked;
+  });
+  if ("exit" in done) return done.exit;
+  const { outPath, signed, checked } = done;
   ctx.reporter.step(`→ wrote         ${outPath}`);
-  ctx.reporter.result(`signed ${value.extensionId} ${value.version} → ${outPath}`, {
+  ctx.reporter.result(`signed ${signed.extensionId} ${signed.version} → ${outPath}`, {
     command: "sign",
     output: outPath,
-    extensionId: value.extensionId,
-    developerId: value.developerId,
-    version: value.version,
-    signedAt: value.signedAt,
-    bundleSha256: value.bundleSha256,
-    verified,
+    extensionId: signed.extensionId,
+    developerId: signed.developerId,
+    version: signed.version,
+    signedAt: signed.signedAt,
+    bundleSha256: checked.bundleSha256,
+    verified: checked.verified,
   });
   return ExitCode.Success;
+}
+
+/** Makes a signed bundle the version that Studio installs by itself (BeatMagic/ACE-Studio#6748). */
+export async function cmdRelease(ctx: Ctx): Promise<number> {
+  const bundle = requirePositional(ctx, "<signed bundle>");
+  if (bundle === null) return ExitCode.Usage;
+  const { channel, installIfMissing, adHoc } = ctx.options;
+  if (channel === undefined || !RELEASE_CHANNELS.includes(channel)) {
+    ctx.reporter.failure("release needs --channel test or --channel production", "usage");
+    return ExitCode.Usage;
+  }
+  if (adHoc) {
+    ctx.reporter.failure("an ad-hoc identity cannot release; use an API token with the release scope", "usage");
+    return ExitCode.Usage;
+  }
+  const path = atCwd(ctx, bundle);
+  if (!(await isReadableFile(path))) {
+    ctx.reporter.failure(`cannot read ${bundle}`, "io-error");
+    return ExitCode.Generic;
+  }
+
+  let extensionId: string | null;
+  let size: number;
+  try {
+    [extensionId, size] = await withZip(path, async (zip) => {
+      if (!zip.entries.some((entry) => entry.path === SIGNATURE_BLOCK_PATH)) return [null, zip.size];
+      return [deriveExtensionId(await zip.read(MANIFEST_PATH, MAX_MANIFEST_BYTES)), zip.size];
+    });
+  } catch (error) {
+    if (!(error instanceof ZipError)) throw error;
+    ctx.reporter.failure(`not a valid bundle: ${error.message}`, "malformed-archive");
+    return ExitCode.VerifyFailed;
+  }
+  if (extensionId === null) {
+    ctx.reporter.failure(`${bundle} is not a signed bundle; sign it first`, "not-signed");
+    return ExitCode.VerifyFailed;
+  }
+
+  const acquired = await acquireBearer(ctx, developerIdOf(extensionId), false);
+  if (!acquired.ok) return acquired.exit;
+
+  // The registry checks the same, but only once the whole bundle has arrived.
+  const checked = await selfVerify(ctx, path);
+  if (!checked.ok) {
+    ctx.reporter.failure(`self-verify failed: ${checked.reason}`, "verify-rejected");
+    return ExitCode.VerifyFailed;
+  }
+  if (checked.verified === true) ctx.reporter.step(`✓ verified      reference-verifier: ACCEPT`);
+
+  const { bundleSha256 } = checked;
+  const { url } = ctx.service;
+  const key = ["release", url.href, extensionId, channel, String(installIfMissing), bundleSha256];
+  const port = uploadPort(ctx, acquired.bearer, size);
+  const answer = await requestWithUpload(port, {
+    path,
+    size,
+    key,
+    mayRepeatRequest: true,
+    request: () =>
+      requestRelease(url, acquired.bearer, { extensionId, channel, bundleSha256, bundleSize: size, installIfMissing }),
+  });
+  if (!answer.ok) {
+    const { error } = answer;
+    if (isMissingRoute(error)) error.message = `the signing service at ${url.origin} cannot release a bundle yet`;
+    return serviceFailure(ctx, error);
+  }
+  await port.tickets.forget(key);
+
+  const released = parseReleased(answer.response.body);
+  if (released === null) {
+    return serviceFailure(ctx, malformedResponse(answer.response.status, "the release answer has an unexpected body"));
+  }
+  const { version, sequence, offered } = released;
+  ctx.reporter.result(
+    offered
+      ? `released ${extensionId} ${version} to ${channel}`
+      : `released ${extensionId} ${version} to ${channel}, where no Studio is offered it: a higher version covers them all`,
+    { command: "release", extensionId, channel, version, sequence, offered, bundleSha256 },
+  );
+  return ExitCode.Success;
+}
+
+function parseReleased(body: Buffer): { version: string; sequence: number; offered: boolean } | null {
+  try {
+    const { version, sequence, offered } = JSON.parse(body.toString("utf-8")) as Record<string, unknown>;
+    return typeof version === "string" && typeof sequence === "number" && typeof offered === "boolean"
+      ? { version, sequence, offered }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

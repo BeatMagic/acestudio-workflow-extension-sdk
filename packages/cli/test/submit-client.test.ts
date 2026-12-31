@@ -1,87 +1,134 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { mintAdhocIdentity, submitBundle } from "../src/submit/client";
+import { mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { createServer, type RequestListener, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buffer } from "node:stream/consumers";
+import { gunzipSync } from "node:zlib";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mintAdhocIdentity, requestSignature, submitBundle } from "../src/submit/client";
 
 const SERVICE = new URL("https://workflowext-signing.timedomain.dev/");
+const SIGNED = {
+  "content-disposition": 'attachment; filename="demo-1.2.0.aceworkflow"',
+  "x-extension-id": "team.demo",
+  "x-developer-id": "team",
+  "x-version": "1.2.0",
+  "x-signed-at": "1752710400",
+};
 
-afterEach(() => {
-  vi.restoreAllMocks();
+let dir: string;
+let bundle: string;
+let server: Server | null;
+beforeEach(async () => {
+  server = null;
+  dir = await mkdtemp(join(tmpdir(), "aceworkflow-client-"));
+  bundle = join(dir, "bundle.aceworkflow");
+  await writeFile(bundle, "unsigned");
+});
+afterEach(async () => {
+  server?.closeAllConnections();
+  server?.close();
+  await rm(dir, { recursive: true, force: true });
+  vi.unstubAllGlobals();
 });
 
 function mockFetch(impl: (url: string, init: RequestInit | undefined) => Response | Promise<Response>): void {
   vi.stubGlobal("fetch", vi.fn((url: string | URL, init?: RequestInit) => Promise.resolve(impl(String(url), init))));
 }
 
-describe("submitBundle", () => {
-  it("sends the bearer + body and parses the signed response", async () => {
-    const signed = new Uint8Array([1, 2, 3]);
-    let seenAuth: string | null = null;
-    let seenUrl = "";
-    mockFetch((url, init) => {
-      seenUrl = url;
-      seenAuth = new Headers(init?.headers).get("authorization");
-      return new Response(signed, {
-        status: 200,
-        headers: {
-          "content-type": "application/zip",
-          "content-disposition": 'attachment; filename="demo-1.2.0.aceworkflow"',
-          "x-extension-id": "team.demo",
-          "x-developer-id": "team",
-          "x-version": "1.2.0",
-          "x-signed-at": "1752710400",
-          "x-bundle-sha256": "abc123",
-        },
-      });
-    });
+/** Starts a service that treats every request alike. */
+async function serving(listener: RequestListener): Promise<URL> {
+  server = createServer(listener);
+  await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+  return new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+}
 
-    const result = await submitBundle(SERVICE, "wxsa_deadbeef", new Uint8Array([9]));
-    expect(seenUrl).toBe("https://workflowext-signing.timedomain.dev/submissions");
-    expect(seenAuth).toBe("Bearer wxsa_deadbeef");
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(Array.from(result.value.signedBundle)).toEqual([1, 2, 3]);
-    expect(result.value).toMatchObject({
-      extensionId: "team.demo",
-      developerId: "team",
-      version: "1.2.0",
-      signedAt: 1752710400,
-      bundleSha256: "abc123",
-      filename: "demo-1.2.0.aceworkflow",
+describe("requestSignature", () => {
+  it("sends the list gzipped", async () => {
+    let seen: unknown;
+    const service = await serving(async (request, response) => {
+      const { "content-encoding": encoding, "content-length": length } = request.headers;
+      const body = await buffer(request);
+      seen = { encoding, exact: Number(length) === body.length, body: JSON.parse(gunzipSync(body).toString()) as unknown };
+      response.writeHead(202).end();
+    });
+    // A file may have any name, this one included.
+    const files = new Map([["__proto__", "00"], ["manifest.json", "11"]]);
+    await requestSignature(service, "wxst_x", { manifest: Buffer.from("{}"), files, bundleSize: 5 });
+    expect(seen).toEqual({
+      encoding: "gzip",
+      exact: true,
+      body: JSON.parse('{"manifest":"e30=","files":{"__proto__":"00","manifest.json":"11"},"bundleSize":5}') as unknown,
     });
   });
+});
 
-  it("surfaces the service error code on refusal", async () => {
-    mockFetch(() => new Response(JSON.stringify({ error: "too many requests", code: "rate-limited" }), { status: 429 }));
-    const result = await submitBundle(SERVICE, "wxsa_x", new Uint8Array([1]));
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toMatchObject({ status: 429, code: "rate-limited" });
+describe("submitBundle", () => {
+  it("sends the bearer + body, and replaces the bundle with the signed one", async () => {
+    let seen: unknown;
+    const service = await serving(async (request, response) => {
+      seen = [request.method, request.url, request.headers.authorization, (await buffer(request)).toString()];
+      response.writeHead(200, SIGNED).end("signed");
+    });
+    expect(await submitBundle(service, "wxsa_deadbeef", bundle)).toEqual({
+      ok: true,
+      value: {
+        extensionId: "team.demo",
+        developerId: "team",
+        version: "1.2.0",
+        signedAt: 1752710400,
+        filename: "demo-1.2.0.aceworkflow",
+      },
+    });
+    expect(seen).toEqual(["POST", "/submissions", "Bearer wxsa_deadbeef", "unsigned"]);
+    expect(await readFile(bundle, "utf-8")).toBe("signed");
+  });
+
+  it.each<[string, number, Record<string, string>, string, object]>([
+    [
+      "the service's own code",
+      429,
+      {},
+      '{"error":"too many requests","code":"rate-limited"}',
+      { code: "rate-limited", message: "too many requests" },
+    ],
+    ["a body without a code", 502, {}, "<html>502</html>", { code: "http-error", message: "HTTP 502 Bad Gateway" }],
+    ["a 200 without what was signed", 200, {}, "signed", { code: "malformed-response" }],
+    [
+      "a page of the firewall",
+      403,
+      { "cf-ray": "8c1f-NRT" },
+      "<html>Sorry, you have been blocked</html>",
+      {
+        code: "blocked",
+        message: "blocked before it reached the signing service (HTTP 403 Forbidden, cf-ray 8c1f-NRT)",
+      },
+    ],
+  ])("reports %s", async (_, status, headers, body, error) => {
+    const service = await serving((request, response) => {
+      request.resume().on("end", () => response.writeHead(status, headers).end(body));
+    });
+    expect(await submitBundle(service, "wxsa_x", bundle)).toMatchObject({ ok: false, error: { status, ...error } });
+  });
+
+  it("gets a refusal that comes before the whole bundle was sent", async () => {
+    await truncate(bundle, 64 * 1024 * 1024);
+    const service = await serving((_, response) => {
+      response.writeHead(403, { connection: "close" }).end("<html>Sorry</html>");
+    });
+    expect(await submitBundle(service, "wxsa_x", bundle)).toMatchObject({
+      ok: false,
+      error: { code: "blocked", message: "blocked before it reached the signing service (HTTP 403 Forbidden)" },
+    });
   });
 
   it("maps a transport failure to a network-error code", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("ECONNREFUSED"))));
-    const result = await submitBundle(SERVICE, "wxsa_x", new Uint8Array([1]));
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe("network-error");
-    expect(result.error.status).toBe(0);
-  });
-
-  it("treats a 200 missing required metadata headers as a malformed response", async () => {
-    mockFetch(() => new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
-    const result = await submitBundle(SERVICE, "wxsa_x", new Uint8Array([1]));
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe("malformed-response");
-    expect(result.error.status).toBe(200);
-  });
-
-  it("treats a non-JSON error body as a generic http-error", async () => {
-    mockFetch(() => new Response("<html>502</html>", { status: 502 }));
-    const result = await submitBundle(SERVICE, "wxsa_x", new Uint8Array([1]));
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe("http-error");
-    expect(result.error.status).toBe(502);
+    const service = await serving((request) => request.socket.destroy());
+    expect(await submitBundle(service, "wxsa_x", bundle)).toMatchObject({
+      ok: false,
+      error: { status: 0, code: "network-error" },
+    });
   });
 });
 

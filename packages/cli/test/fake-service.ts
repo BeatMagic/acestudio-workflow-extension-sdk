@@ -135,7 +135,8 @@ export class FakeService {
       return;
     }
     let answer: Answer;
-    if (fault === "blocked") {
+    // The firewall in front of the real service does this to every request.
+    if (fault === "blocked" || !request.headers["user-agent"]) {
       answer = { status: 403, headers: { "content-type": "text/html", "cf-ray": "8c1f-NRT" }, body: "<html>Sorry</html>" };
     } else if (fault === "unrouted") {
       answer = NO_ROUTE;

@@ -2,6 +2,10 @@ import { createReadStream, createWriteStream } from "node:fs";
 import * as http from "node:http";
 import * as https from "node:https";
 import { pipeline } from "node:stream/promises";
+import { version } from "../version";
+
+/** Cloudflare's managed firewall rules refuse a request that does not say who sends it. */
+const USER_AGENT = `aceworkflow/${version()}`;
 
 /** A stretch of a file on disk, `end` not included. */
 export interface FileRange {
@@ -43,7 +47,7 @@ export async function send(request: HttpRequest): Promise<HttpResponse> {
   const length = body === undefined ? 0 : body instanceof Uint8Array ? body.length : body.end - body.start;
   const outgoing = (url.protocol === "https:" ? https : http).request(url, {
     method,
-    headers: { ...headers, ...(method === "GET" ? {} : { "content-length": String(length) }) },
+    headers: { "user-agent": USER_AGENT, ...headers, ...(method === "GET" ? {} : { "content-length": String(length) }) },
     timeout: idleTimeout,
     ...(signal !== undefined ? { signal } : {}),
   });

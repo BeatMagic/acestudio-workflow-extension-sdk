@@ -37,6 +37,9 @@ never re-serialize, no canonicalization anywhere.
   time in seconds, UTC, as JSON integers.
 - **Domain separation**: every payload carries `format` + `formatVersion`, so
   a signature over one statement type can never be replayed as another.
-- **Closed contract**: payloads reject unknown properties.
+- **Open contract**: a reader ignores a property it does not know, and the
+  signature still covers it. So a field is added only where a reader that
+  ignores it stays safe. Any other change, a new value of an existing enum
+  included, is a new file name, and the old file stays published.
 - **Version ordering**: bundle versions are SemVer 2.0.0; the revocation-list
   schema's `versionRange` definition is the normative comparison rule.

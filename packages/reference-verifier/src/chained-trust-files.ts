@@ -15,7 +15,7 @@ import {
 } from "@timedomain/workflowext-wire-schemas";
 import { resolveChain } from "./chain.js";
 import { DEVELOPER_SLUG_PATTERN, EXTENSION_ID_PATTERN, SEMVER_PATTERN } from "./payload.js";
-import { hasExactKeys, KEY_ID_PATTERN } from "./trust-files.js";
+import { hasKeys, KEY_ID_PATTERN } from "./trust-files.js";
 import type { TrustedRoot } from "./verdict.js";
 
 /**
@@ -114,7 +114,7 @@ function parseServedFileCommon(
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const candidate = value as Record<string, unknown>;
-  if (!hasExactKeys(candidate, ["format", "formatVersion", "sequence", "issuedAt", "signedBy", "entries"])) return null;
+  if (!hasKeys(candidate, ["format", "formatVersion", "sequence", "issuedAt", "signedBy", "entries"])) return null;
   if (candidate.format !== format) return null;
   if (candidate.formatVersion !== 1) return null;
   if (typeof candidate.sequence !== "number" || !Number.isInteger(candidate.sequence) || candidate.sequence < 1) return null;
@@ -137,7 +137,7 @@ export function parseTrustRegistryPayload(payloadBytes: Uint8Array): TrustRegist
     if (!isDeveloperSlug(developerId)) return null;
     if (typeof entry !== "object" || entry === null) return null;
     const record = entry as Record<string, unknown>;
-    if (!hasExactKeys(record, ["displayName", "tier"])) return null;
+    if (!hasKeys(record, ["displayName", "tier"])) return null;
     if (typeof record.displayName !== "string" || record.displayName.length < 1 || record.displayName.length > 128) return null;
     if (record.tier !== "official" && record.tier !== "verified-partner") return null;
   }
@@ -149,12 +149,31 @@ export function parseRevocationListPayload(payloadBytes: Uint8Array): Revocation
   if (candidate === null) return null;
 
   if (!Array.isArray(candidate.entries)) return null;
-  if (!candidate.entries.every(isRevocationEntry)) return null;
+  if (!candidate.entries.every(readsAsRevocationEntry)) return null;
   return candidate as unknown as RevocationListPayload;
 }
 
-/** Structural gate for one entry — the shape an issuer validates against before signing a list. */
+const REVOCATION_ENTRY_KEYS: Record<RevocationEntry["scope"], string[]> = {
+  extension: ["scope", "extensionId", "revokedFrom", "reason", "note"],
+  "extension-version-range": ["scope", "extensionId", "versionRange", "revokedFrom", "reason", "note"],
+  developer: ["scope", "developerId", "revokedFrom", "reason", "note"],
+};
+
+/**
+ * The gate an issuer holds one entry to before signing it: what a client reads,
+ * and nothing it would read past. A `versionRange` on an `extension` entry is
+ * the case that matters, since every client takes that entry as all versions.
+ */
 export function isRevocationEntry(value: unknown): value is RevocationEntry {
+  if (!readsAsRevocationEntry(value)) return false;
+  const onlyKeys = (object: object, known: string[]) => Object.keys(object).every((key) => known.includes(key));
+  return (
+    onlyKeys(value, REVOCATION_ENTRY_KEYS[value.scope]) &&
+    (value.scope !== "extension-version-range" || onlyKeys(value.versionRange, ["min", "max"]))
+  );
+}
+
+function readsAsRevocationEntry(value: unknown): value is RevocationEntry {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Record<string, unknown>;
 
@@ -165,13 +184,13 @@ export function isRevocationEntry(value: unknown): value is RevocationEntry {
 
   switch (entry.scope) {
     case "extension":
-      if (!hasExactKeys(entry, ["scope", "extensionId", "revokedFrom", "reason"], ["note"])) return false;
+      if (!hasKeys(entry, ["scope", "extensionId", "revokedFrom", "reason"])) return false;
       return isExtensionId(entry.extensionId);
     case "extension-version-range":
-      if (!hasExactKeys(entry, ["scope", "extensionId", "versionRange", "revokedFrom", "reason"], ["note"])) return false;
+      if (!hasKeys(entry, ["scope", "extensionId", "versionRange", "revokedFrom", "reason"])) return false;
       return isExtensionId(entry.extensionId) && isVersionRange(entry.versionRange);
     case "developer":
-      if (!hasExactKeys(entry, ["scope", "developerId", "revokedFrom", "reason"], ["note"])) return false;
+      if (!hasKeys(entry, ["scope", "developerId", "revokedFrom", "reason"])) return false;
       return isDeveloperSlug(entry.developerId);
     default:
       return false;
@@ -185,10 +204,10 @@ function isExtensionId(value: unknown): value is string {
 function isVersionRange(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
   const range = value as Record<string, unknown>;
-  const keys = Object.keys(range);
-  if (keys.length === 0 || keys.some((key) => key !== "min" && key !== "max")) return false;
-  return keys.every((key) => {
-    const bound = range[key];
-    return typeof bound === "string" && bound.length <= 256 && SEMVER_PATTERN.test(bound);
-  });
+  // Neither known bound is no range at all, never "every version".
+  const bounds = [range.min, range.max].filter((bound) => bound !== undefined);
+  return (
+    bounds.length > 0 &&
+    bounds.every((bound) => typeof bound === "string" && bound.length <= 256 && SEMVER_PATTERN.test(bound))
+  );
 }

@@ -38,8 +38,8 @@ export type UnixSeconds = number;
 
 /**
  * A signed envelope with no `chain`: certificate statements and root-revocation
- * statements are signed by a root directly, and the schemas pin them to exactly
- * `{payload, signature}` (additionalProperties: false).
+ * statements are signed by a root directly, and the schemas refuse a `chain`
+ * there.
  */
 export type ChainlessEnvelope = Omit<SignedEnvelope, "chain"> & { chain?: never };
 

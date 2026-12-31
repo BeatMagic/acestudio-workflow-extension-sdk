@@ -5,7 +5,6 @@
   "description": "The intermediate-signed served file of revocation entries. Revocation honors time: an entry blocks bundles whose `signedAt` falls strictly after its `revokedFrom`; earlier signatures stay valid. The kill switch is an entry with reason `malicious` — not a separate mechanism. The root object is the wire form; `payload` is base64 of the exact signed bytes, which decode to a JSON object valid against `#/$defs/payload`.",
   "type": "object",
   "required": ["payload", "signature", "chain"],
-  "additionalProperties": false,
   "properties": {
     "payload": { "$ref": "#/$defs/base64" },
     "signature": { "$ref": "#/$defs/ed25519Signature" },
@@ -21,7 +20,6 @@
     "payload": {
       "type": "object",
       "required": ["format", "formatVersion", "sequence", "issuedAt", "signedBy", "entries"],
-      "additionalProperties": false,
       "properties": {
         "format": { "const": "acestudio.workflowext.revocation-list" },
         "formatVersion": { "const": 1 },
@@ -39,7 +37,6 @@
         {
           "type": "object",
           "required": ["scope", "extensionId", "revokedFrom", "reason"],
-          "additionalProperties": false,
           "properties": {
             "scope": { "const": "extension" },
             "extensionId": { "$ref": "#/$defs/extensionId" },
@@ -51,7 +48,6 @@
         {
           "type": "object",
           "required": ["scope", "extensionId", "versionRange", "revokedFrom", "reason"],
-          "additionalProperties": false,
           "properties": {
             "scope": { "const": "extension-version-range" },
             "extensionId": { "$ref": "#/$defs/extensionId" },
@@ -64,7 +60,6 @@
         {
           "type": "object",
           "required": ["scope", "developerId", "revokedFrom", "reason"],
-          "additionalProperties": false,
           "properties": {
             "scope": { "const": "developer" },
             "developerId": { "$ref": "#/$defs/developerSlug" },
@@ -78,8 +73,10 @@
     "versionRange": {
       "description": "Normative comparison rule, pinned here for every consumer: bundle `version` and both bounds are SemVer 2.0.0. A version-range entry matches a bundle when the bundle's `extensionId` equals the entry's and min <= version <= max under SemVer 2.0.0 precedence (SemVer spec §11). Both bounds are inclusive; an absent bound leaves that side unbounded; build metadata never participates in the comparison (SemVer precedence ignores it).",
       "type": "object",
-      "additionalProperties": false,
-      "minProperties": 1,
+      "anyOf": [
+        { "type": "object", "properties": { "min": true }, "required": ["min"] },
+        { "type": "object", "properties": { "max": true }, "required": ["max"] }
+      ],
       "properties": {
         "min": { "$ref": "#/$defs/semver" },
         "max": { "$ref": "#/$defs/semver" }
@@ -105,10 +102,10 @@
       "description": "A certificate statement envelope; its payload decodes per certificate-statement.v1.schema.json.",
       "type": "object",
       "required": ["payload", "signature"],
-      "additionalProperties": false,
       "properties": {
         "payload": { "$ref": "#/$defs/base64" },
-        "signature": { "$ref": "#/$defs/ed25519Signature" }
+        "signature": { "$ref": "#/$defs/ed25519Signature" },
+        "chain": false
       }
     },
     "keyId": {

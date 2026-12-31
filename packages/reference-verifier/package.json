@@ -1,6 +1,6 @@
 {
   "name": "@timedomain/workflowext-verifier",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "description": "Checks that an ACE Studio extension really came from its publisher and was not altered.",
   "license": "MIT",
@@ -22,8 +22,8 @@
     }
   },
   "dependencies": {
-    "@timedomain/workflowext-signed-json": "^0.1.0",
-    "@timedomain/workflowext-wire-schemas": "^0.1.0"
+    "@timedomain/workflowext-signed-json": "^0.1.4",
+    "@timedomain/workflowext-wire-schemas": "^0.1.4"
   },
   "devDependencies": {
     "ajv": "^8"

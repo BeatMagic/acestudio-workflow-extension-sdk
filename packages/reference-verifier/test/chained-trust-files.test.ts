@@ -7,6 +7,8 @@ import {
 } from "@timedomain/workflowext-signed-json";
 import { revocationListSchema, trustRegistrySchema } from "@timedomain/workflowext-wire-schemas";
 import {
+  findRevocationMatches,
+  isRevocationEntry,
   parseRevocationListPayload,
   parseTrustRegistryPayload,
   verifyRevocationList,
@@ -159,7 +161,6 @@ describe("verifyTrustRegistry", () => {
       registryPayload({ entries: { AceStudio: { displayName: "x", tier: "official" } } }),
       registryPayload({ entries: { acestudio: { displayName: "", tier: "official" } } }),
       registryPayload({ entries: { acestudio: { displayName: "x", tier: "ad-hoc" } } }),
-      registryPayload({ extra: true }),
     ];
     for (const payload of invalid) {
       expect(await verifyTrustRegistry(await signedBytes(keys, payload), roots)).toEqual({
@@ -170,7 +171,57 @@ describe("verifyTrustRegistry", () => {
   });
 });
 
+describe("isRevocationEntry — what an issuer may sign", () => {
+  const entry = { scope: "extension", extensionId: "evil.tool", revokedFrom: NOW, reason: "malicious" };
+  const range = { ...entry, scope: "extension-version-range", versionRange: { max: "1.9.9" } };
+
+  it("accepts an entry that says only what a client reads", () => {
+    expect(isRevocationEntry({ ...entry, note: "x" })).toBe(true);
+    expect(isRevocationEntry(range)).toBe(true);
+  });
+
+  it.each([
+    ["a range that the scope drops, which would revoke every version", { ...range, scope: "extension" }],
+    ["an extension id beside a developer scope", { ...entry, scope: "developer", developerId: "evil" }],
+    ["a misspelt key", { ...entry, notes: "x" }],
+    ["a bound no client knows", { ...range, versionRange: { max: "1.9.9", exact: "1.2.0" } }],
+  ])("refuses %s", (_name, value) => {
+    expect(isRevocationEntry(value)).toBe(false);
+  });
+});
+
 describe("verifyRevocationList", () => {
+  it("reads past fields a later format added without widening the entry", async () => {
+    const keys = await makeTestKeys();
+    const roots = await trustedRoots(keys);
+    const list = (versionRange: Record<string, unknown>) =>
+      revocationListPayload({
+        later: true,
+        entries: [
+          {
+            scope: "extension-version-range",
+            extensionId: "evil.tool",
+            versionRange: { ...versionRange, later: true },
+            revokedFrom: NOW,
+            reason: "malicious",
+            later: true,
+          },
+        ],
+      });
+
+    const verdict = await verifyRevocationList(await signedBytes(keys, list({ max: "1.9.9" })), roots);
+    if (!verdict.ok) throw new Error(verdict.reason);
+    const query = { extensionId: "evil.tool", developerId: "evil", signedAt: NOW + 1 };
+    expect(findRevocationMatches(verdict.payload.entries, { ...query, version: "1.0.0" })).toHaveLength(1);
+    expect(findRevocationMatches(verdict.payload.entries, { ...query, version: "2.0.0" })).toHaveLength(0);
+
+    // No bound this reader knows is no range, never every version.
+    expect(await verifyRevocationList(await signedBytes(keys, list({})), roots)).toEqual({
+      ok: false,
+      reason: "invalid-payload",
+    });
+  });
+
   it("accepts a list with all three entry scopes", async () => {
     const keys = await makeTestKeys();
     const verdict = await verifyRevocationList(
@@ -203,7 +254,7 @@ describe("verifyRevocationList", () => {
       { ...base, revokedFrom: 1.5 },
       { ...base, extensionId: "com.example.tool.deep" },
       { ...base, note: "x".repeat(1025) },
-      { ...base, developerId: "evil" },
+      { scope: "developer", extensionId: "evil.tool", revokedFrom: NOW, reason: "malicious" },
       { scope: "extension-version-range", extensionId: "a.b", versionRange: {}, revokedFrom: NOW, reason: "malicious" },
       { scope: "extension-version-range", extensionId: "a.b", versionRange: { min: "v1.0.0" }, revokedFrom: NOW, reason: "malicious" },
       { scope: "developer", developerId: "Evil", revokedFrom: NOW, reason: "malicious" },

@@ -70,18 +70,18 @@ export async function verifyEnvelopeJson(
   }
 }
 
-// As strict as the wire schemas: unknown keys rejected, and chains never nest
-// (chain items are certificate envelopes, which carry no chain themselves).
+// As strict as the wire schemas: every known key has its type, and any other key
+// is ignored. Chains never nest: a chain item is a certificate envelope, which
+// carries no chain itself.
 function isEnvelopeShaped(value: unknown, allowChain: boolean): value is SignedEnvelope {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;
-  const knownKeys = allowChain ? ["payload", "signature", "chain"] : ["payload", "signature"];
-  if (Object.keys(candidate).some((key) => !knownKeys.includes(key))) return false;
   // Non-empty mirrors the wire schemas (base64 fields carry a minLength), so an
   // empty payload/signature is a malformed envelope, not a bad signature.
   if (typeof candidate.payload !== "string" || candidate.payload.length === 0) return false;
   if (typeof candidate.signature !== "string" || candidate.signature.length === 0) return false;
-  if (allowChain && candidate.chain !== undefined) {
+  if (candidate.chain !== undefined) {
+    if (!allowChain) return false;
     if (!Array.isArray(candidate.chain)) return false;
     if (!candidate.chain.every((link) => isEnvelopeShaped(link, false))) return false;
   }

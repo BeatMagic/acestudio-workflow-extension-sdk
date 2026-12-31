@@ -116,10 +116,15 @@ describe("parseEnvelope", () => {
     expect(parseEnvelope(utf8Encode('{"payload":"aGk=","signature":""}'))).toBeNull();
   });
 
-  it("is as strict as the wire schemas: no unknown keys, no nested chains", () => {
+  it("ignores a key a later format added, on the envelope and on a chain item", () => {
     expect(
-      parseEnvelope(utf8Encode('{"payload":"aGk=","signature":"aGk=","extra":1}')),
-    ).toBeNull();
+      parseEnvelope(
+        utf8Encode('{"payload":"aGk=","signature":"aGk=","later":1,"chain":[{"payload":"aGk=","signature":"aGk=","later":1}]}'),
+      ),
+    ).not.toBeNull();
+  });
+
+  it("rejects a nested chain", () => {
     expect(
       parseEnvelope(
         utf8Encode(

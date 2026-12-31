@@ -93,7 +93,6 @@ describe("parseCertificatePayload structural checks", () => {
     ["publicKey wrong length", { ...valid, publicKey: toBase64(new Uint8Array(31)) }],
     ["missing signedBy", { ...valid, signedBy: undefined }],
     ["signedBy with disallowed characters", { ...valid, signedBy: "ROOT-1" }],
-    ["extra property (closed contract)", { ...valid, nickname: "spare key" }],
   ])("rejects %s", (_name, payload) => {
     expect(parseCertificatePayload(bytesOf(payload))).toBeNull();
   });

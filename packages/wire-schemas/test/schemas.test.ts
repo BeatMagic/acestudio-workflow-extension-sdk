@@ -38,6 +38,14 @@ describe("all six schemas", () => {
     }
   });
 
+  // A released Studio reads these files for years, so a field added later must not
+  // make one unreadable.
+  it("close no object", () => {
+    for (const schema of ALL_SCHEMAS) {
+      expect(JSON.stringify(schema)).not.toMatch(/"(additional|unevaluated)Properties":false/);
+    }
+  });
+
   it("have distinct versioned $ids", () => {
     const ids = ALL_SCHEMAS.map((s) => (s as { $id: string }).$id);
     expect(new Set(ids).size).toBe(6);
